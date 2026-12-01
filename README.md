@@ -56,9 +56,29 @@ src/atlas_copilot/
 ├── cli.py        # `atlas` command-line entrypoint
 ├── errors.py     # custom error hierarchy (ValidationError, NotFoundError, ...)
 ├── models/       # typed domain models: Ticket, Document, Answer, AgentRun
-├── ingestion.py  # ticket/document ingestion pipeline — TBD
+├── ingest/       # ingestion pipeline: markdown/csv/rest loaders, quality checks
 ├── api.py        # HTTP API layer — TBD
 └── agents.py     # agent orchestration — TBD
+```
+
+## Ingestion
+
+`atlas_copilot.ingest` loads three heterogeneous sources and normalizes them
+into one validated `Corpus`:
+
+- **Markdown** — `*.md` files with optional `id:`/`title:` front matter
+- **CSV** — ticket exports (`id,title,requester,...`); bad rows are skipped
+- **REST** — paginated `{ATLAS_REST_BASE_URL}/tickets` with retries,
+  exponential backoff, timeouts, and API-key auth
+
+Configuration comes from `ATLAS_*` environment variables (see
+`ingest/settings.py`); secrets use `SecretStr` and `.env` is gitignored.
+
+```python
+from atlas_copilot.ingest import Settings, run_pipeline
+
+report = run_pipeline(Settings(), markdown_dir="docs/kb", csv_path="tickets.csv")
+print(report.loaded, report.skipped, report.quality_issues)
 ```
 
 The layout above is a placeholder that will grow as features are added over
@@ -70,3 +90,4 @@ the coming days. Each module has an obvious home for the code it will hold.
 |-----|-----------|
 | 1   | Reproducible scaffold, lint/test gates, `atlas --version` CLI |
 | 2   | Typed domain models, error hierarchy, mypy + 80% coverage gate |
+| 3   | Ingestion pipeline: md/csv/rest loaders, retries, quality checks |
