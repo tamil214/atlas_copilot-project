@@ -37,7 +37,13 @@ uv run ruff check .
 uv run ruff format --check .
 ```
 
-Run the test suite:
+Run the type check:
+
+```powershell
+uv run mypy
+```
+
+Run the test suite (enforces an 80% coverage gate):
 
 ```powershell
 uv run pytest
@@ -48,7 +54,8 @@ uv run pytest
 ```
 src/atlas_copilot/
 ├── cli.py        # `atlas` command-line entrypoint
-├── models.py     # domain models (tickets, documents, citations) — TBD
+├── errors.py     # custom error hierarchy (ValidationError, NotFoundError, ...)
+├── models/       # typed domain models: Ticket, Document, Answer, AgentRun
 ├── ingestion.py  # ticket/document ingestion pipeline — TBD
 ├── api.py        # HTTP API layer — TBD
 └── agents.py     # agent orchestration — TBD
@@ -62,4 +69,4 @@ the coming days. Each module has an obvious home for the code it will hold.
 | Day | Milestone |
 |-----|-----------|
 | 1   | Reproducible scaffold, lint/test gates, `atlas --version` CLI |
-| 2+  | Typed domain models and ingestion (in progress) |
+| 2   | Typed domain models, error hierarchy, mypy + 80% coverage gate |
