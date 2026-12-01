@@ -33,6 +33,7 @@ def run_pipeline(
     markdown_dir: str | Path | None = None,
     csv_path: str | Path | None = None,
     rest_client: httpx.Client | None = None,
+    include_rest: bool = True,
 ) -> IngestReport:
     """Run all enabled sources and return a merged, quality-checked corpus."""
     documents: list[Document] = []
@@ -52,10 +53,11 @@ def run_pipeline(
         errors.extend(csv_result.errors)
         skipped += csv_result.skipped
 
-    rest_result = load_tickets_rest(settings, client=rest_client)
-    tickets.extend(rest_result.items)
-    errors.extend(rest_result.errors)
-    skipped += rest_result.skipped
+    if include_rest:
+        rest_result = load_tickets_rest(settings, client=rest_client)
+        tickets.extend(rest_result.items)
+        errors.extend(rest_result.errors)
+        skipped += rest_result.skipped
 
     corpus = Corpus(documents=documents, tickets=tickets)
     return IngestReport(

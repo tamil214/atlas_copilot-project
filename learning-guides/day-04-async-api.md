@@ -94,7 +94,7 @@ By the end of today you should be able to:
 Key syntax:
 
 ```python
-async def fetch_data():        # async function
+async def fetch_data():  # async function
     result = await client.get(...)  # await = pause until done
 ```
 
@@ -119,6 +119,7 @@ class IngestRequest(BaseModel):
     markdown_dir: str | None = None
     csv_path: str | None = None
 
+
 class IngestResponse(BaseModel):
     loaded: int
     skipped: int
@@ -132,9 +133,9 @@ If a client sends wrong types, FastAPI returns `422 Unprocessable Entity` automa
 If 1000 requests hit `/ingest` at once and each triggers REST calls to a rate-limited upstream, you'll get banned. A **semaphore** is a counter: at most N tasks can hold it at once; others wait.
 
 ```python
-semaphore = asyncio.Semaphore(5)   # max 5 concurrent ingestions
+semaphore = asyncio.Semaphore(5)  # max 5 concurrent ingestions
 
-async with semaphore:               # acquire (wait if 5 already running)
+async with semaphore:  # acquire (wait if 5 already running)
     report = await run_pipeline_async(...)
 # released automatically
 ```
@@ -226,10 +227,9 @@ Key parts:
 ```python
 @app.get("/documents")
 def list_documents() -> list[DocumentSummary]:
-    corpus = get_corpus()   # however you store the last ingested corpus
+    corpus = get_corpus()  # however you store the last ingested corpus
     return [
-        DocumentSummary(id=d.id, title=d.title, source_uri=d.source_uri)
-        for d in corpus.documents
+        DocumentSummary(id=d.id, title=d.title, source_uri=d.source_uri) for d in corpus.documents
     ]
 ```
 
@@ -282,10 +282,12 @@ from atlas_copilot.api import app
 
 client = TestClient(app)
 
+
 def test_health():
     resp = client.get("/health")
     assert resp.status_code == 200
     assert resp.json() == {"status": "ok"}
+
 
 def test_ingest_validation():
     resp = client.post("/ingest", json={"markdown_dir": 123})  # wrong type

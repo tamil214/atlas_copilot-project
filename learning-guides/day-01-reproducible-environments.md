@@ -156,7 +156,7 @@ A **linter** is a tool that automatically checks code style and catches bugs —
 
 ```python
 def test_add():
-    assert 1 + 1 == 2   # if this is False, the test fails
+    assert 1 + 1 == 2  # if this is False, the test fails
 ```
 
 Tests are your safety net. When you change code on Day 10, tests tell you instantly if you broke something.

@@ -140,6 +140,7 @@ Record per request: `prompt_tokens`, `completion_tokens`, `total_tokens`, `estim
 ```python
 from pydantic import BaseModel, Field
 
+
 class TicketSummary(BaseModel):
     severity: Literal["low", "medium", "high", "critical"]
     category: str = Field(min_length=1, max_length=50)
@@ -157,8 +158,10 @@ class TicketSummary(BaseModel):
 from typing import Protocol
 from pydantic import BaseModel
 
+
 class LLMProvider(Protocol):
     """Interface every model provider implements."""
+
     async def complete(
         self, prompt: str, response_model: type[BaseModel]
     ) -> tuple[BaseModel, dict[str, int]]:
@@ -174,6 +177,7 @@ class LLMProvider(Protocol):
 import openai
 from pydantic import BaseModel, ValidationError
 
+
 class OpenAIProvider:
     def __init__(self, api_key: str, model: str = "gpt-4o-mini"):
         self._client = openai.AsyncOpenAI(api_key=api_key)
@@ -185,7 +189,11 @@ class OpenAIProvider:
         # Ask for JSON matching the schema
         schema_json = response_model.model_json_schema()
         messages = [
-            {"role": "system", "content": "Respond ONLY with valid JSON matching this schema: " + json.dumps(schema_json)},
+            {
+                "role": "system",
+                "content": "Respond ONLY with valid JSON matching this schema: "
+                + json.dumps(schema_json),
+            },
             {"role": "user", "content": prompt},
         ]
         resp = await self._client.chat.completions.create(
@@ -195,7 +203,7 @@ class OpenAIProvider:
             timeout=30.0,
         )
         text = resp.choices[0].message.content
-        data = json.loads(text)                      # may raise
+        data = json.loads(text)  # may raise
         model = response_model.model_validate(data)  # may raise
         usage = {
             "prompt_tokens": resp.usage.prompt_tokens,
@@ -232,9 +240,11 @@ async def summarize_ticket(
 PRICE_PER_1K_TOKENS = 0.00015  # example for gpt-4o-mini
 MAX_COST_PER_CALL_USD = 0.01
 
+
 def estimate_cost(usage: dict[str, int]) -> float:
     total_tokens = usage["prompt_tokens"] + usage["completion_tokens"]
     return (total_tokens / 1000) * PRICE_PER_1K_TOKENS
+
 
 # After the call:
 cost = estimate_cost(usage)
@@ -298,10 +308,14 @@ class FakeProvider:
     def __init__(self, outputs: list[str]):
         self._outputs = outputs
         self.calls = 0
+
     async def complete(self, prompt, response_model):
         text = self._outputs[self.calls]
         self.calls += 1
-        return response_model.model_validate(json.loads(text)), {"prompt_tokens": 10, "completion_tokens": 20}
+        return response_model.model_validate(json.loads(text)), {
+            "prompt_tokens": 10,
+            "completion_tokens": 20,
+        }
 ```
 
 Feed it `['{"severity":"high",...}', 'not json', '{"severity":"high",...}']` to test retry-on-invalid deterministically.
@@ -379,8 +393,14 @@ curl -X POST http://localhost:8000/summarize -H "Content-Type: application/json"
 Telemetry record:
 
 ```python
-LLMCallRecord(model="gpt-4o-mini", prompt_tokens=412, completion_tokens=87,
-              latency_ms=1234.5, cost_usd=0.000075, success=True)
+LLMCallRecord(
+    model="gpt-4o-mini",
+    prompt_tokens=412,
+    completion_tokens=87,
+    latency_ms=1234.5,
+    cost_usd=0.000075,
+    success=True,
+)
 ```
 
 **Acceptance criteria:**

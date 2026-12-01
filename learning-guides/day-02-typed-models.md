@@ -108,6 +108,7 @@ class Ticket:
         self.id = id
         self.title = title
 
+
 Ticket(id="", title=None)  # silently accepted — bad!
 ```
 
@@ -143,11 +144,19 @@ An enum makes invalid states **unrepresentable**: `TicketStatus("bogus")` raises
 ### 4.6 The error hierarchy
 
 ```python
-class AtlasError(Exception): ...          # base
-class ValidationError(AtlasError, ValueError): ...   # recoverable
-class NotFoundError(AtlasError): ...                # recoverable
+class AtlasError(Exception): ...  # base
+
+
+class ValidationError(AtlasError, ValueError): ...  # recoverable
+
+
+class NotFoundError(AtlasError): ...  # recoverable
+
+
 class InvalidStateTransitionError(AtlasError): ...  # recoverable
-class AtlasInternalError(AtlasError): ...           # fatal
+
+
+class AtlasInternalError(AtlasError): ...  # fatal
 ```
 
 **Why a hierarchy?** A caller can do:
@@ -227,8 +236,8 @@ Line by line:
 
 ```python
 t = Ticket(id="T-1", title="Login fails", requester="jane@x.com")
-print(t.status)        # open
-print(t.created_at)    # 2026-12-01 21:00:00+00:00
+print(t.status)  # open
+print(t.created_at)  # 2026-12-01 21:00:00+00:00
 ```
 
 **Invalid:**

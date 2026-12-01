@@ -57,7 +57,7 @@ src/atlas_copilot/
 ├── errors.py     # custom error hierarchy (ValidationError, NotFoundError, ...)
 ├── models/       # typed domain models: Ticket, Document, Answer, AgentRun
 ├── ingest/       # ingestion pipeline: markdown/csv/rest loaders, quality checks
-├── api.py        # HTTP API layer — TBD
+├── api.py        # async FastAPI service: /health, /ingest, /documents
 └── agents.py     # agent orchestration — TBD
 ```
 
@@ -81,6 +81,27 @@ report = run_pipeline(Settings(), markdown_dir="docs/kb", csv_path="tickets.csv"
 print(report.loaded, report.skipped, report.quality_issues)
 ```
 
+## API
+
+`atlas_copilot.api` is an async FastAPI service (Day 4):
+
+- `GET /health` — liveness probe
+- `POST /ingest` — run the pipeline (`{"markdown_dir": ..., "csv_path": ..., "include_rest": bool}`)
+- `GET /documents` — list documents from the latest corpus
+
+Concurrency is bounded by an `asyncio.Semaphore(5)`; the sync pipeline runs via `asyncio.to_thread`.
+
+```powershell
+uv run uvicorn atlas_copilot.api:app --reload   # → http://localhost:8000/docs
+```
+
+A `Dockerfile` is included:
+
+```powershell
+docker build -t atlas-copilot .
+docker run -p 8000:8000 atlas-copilot
+```
+
 The layout above is a placeholder that will grow as features are added over
 the coming days. Each module has an obvious home for the code it will hold.
 
@@ -91,3 +112,4 @@ the coming days. Each module has an obvious home for the code it will hold.
 | 1   | Reproducible scaffold, lint/test gates, `atlas --version` CLI |
 | 2   | Typed domain models, error hierarchy, mypy + 80% coverage gate |
 | 3   | Ingestion pipeline: md/csv/rest loaders, retries, quality checks |
+| 4   | Async FastAPI service (/health, /ingest, /documents) + Dockerfile |

@@ -66,9 +66,10 @@ Real enterprise data is **dirty**: missing columns, malformed rows, flaky APIs, 
 
 ```python
 from pathlib import Path
-p = Path("docs") / "guide.md"   # joins paths safely
-p.read_text()                    # reads file as string
-p.is_dir()                       # True if it's a folder
+
+p = Path("docs") / "guide.md"  # joins paths safely
+p.read_text()  # reads file as string
+p.is_dir()  # True if it's a folder
 ```
 
 `pathlib` replaces old `os.path` string manipulation with an object-oriented API.
@@ -327,8 +328,9 @@ def _request_with_retry(
     last_exc: Exception | None = None
     for attempt in range(settings.rest_max_retries + 1):
         try:
-            response = client.get(url, params=params, headers=headers,
-                                  timeout=settings.rest_timeout_seconds)
+            response = client.get(
+                url, params=params, headers=headers, timeout=settings.rest_timeout_seconds
+            )
         except (httpx.TimeoutException, httpx.TransportError) as exc:
             last_exc = exc
         else:
@@ -355,9 +357,9 @@ def _request_with_retry(
 ```python
 page = 1
 while True:
-    response = _request_with_retry(client, "/tickets",
-                                   {"page": page, "page_size": settings.rest_page_size},
-                                   settings)
+    response = _request_with_retry(
+        client, "/tickets", {"page": page, "page_size": settings.rest_page_size}, settings
+    )
     payload = response.json()
     items = payload.get("items") if isinstance(payload, dict) else payload
     # ... validate each record ...
@@ -404,8 +406,9 @@ def check_corpus(corpus: Corpus) -> list[QualityIssue]:
             seen.add(item.id)
     for ticket in corpus.tickets:
         if not ticket.description.strip():
-            issues.append(QualityIssue("warning", "ticket",
-                                       f"ticket {ticket.id} has an empty description"))
+            issues.append(
+                QualityIssue("warning", "ticket", f"ticket {ticket.id} has an empty description")
+            )
     return issues
 ```
 
@@ -449,8 +452,10 @@ def mock_client(handler) -> httpx.Client:
         base_url="https://api.test",
     )
 
+
 def handler(request: httpx.Request) -> httpx.Response:
     return httpx.Response(200, json={"items": [ticket_payload()], "has_more": False})
+
 
 result = load_tickets_rest(make_settings(), client=mock_client(handler))
 ```
