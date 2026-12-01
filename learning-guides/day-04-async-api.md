@@ -677,3 +677,336 @@ Commit `Dockerfile`, `.dockerignore`, `api.py`, `test_api.py`, updated `pyprojec
 - [ ] `uv run pytest` → TestClient tests pass, coverage ≥ 80%.
 - [ ] No `.venv`/caches/`.env` in image or repo.
 - [ ] Another beginner can recreate the service from §5 code + Dockerfile.
+
+---
+
+## 16. Complete Source Code Listing
+
+> Every file Day 4 adds, verbatim. Start from the Day 3 project.
+
+### Step 0: dependencies
+
+```powershell
+uv add fastapi uvicorn
+```
+
+`pyproject.toml` `dependencies` becomes:
+
+```toml
+dependencies = [
+    "fastapi>=0.115.0",
+    "httpx>=0.28.1",
+    "pydantic>=2.14.4",
+    "pydantic-settings>=2.15.0",
+    "uvicorn>=0.30.0",
+]
+```
+
+### File: `src/atlas_copilot/api.py`
+
+```python
+"""Async FastAPI service exposing the Atlas Copilot ingestion pipeline.
+
+Endpoints:
+- ``GET  /health``     — liveness probe, always cheap.
+- ``POST /ingest``     — run the pipeline over the requested sources.
+- ``GET  /documents``  — list documents from the most recent corpus.
+
+Concurrency is bounded by ``_ingest_semaphore`` so a burst of requests
+cannot overwhelm the rate-limited upstream REST source.
+"""
+
+import asyncio
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
+import httpx
+from fastapi import FastAPI
+from pydantic import BaseModel
+
+from atlas_copilot.ingest import Settings, run_pipeline
+from atlas_copilot.models import Corpus
+
+
+class _State:
+    """Mutable service state: settings, REST client, last corpus."""
+
+    def __init__(self) -> None:
+        self.settings = Settings()
+        self.rest_client = httpx.Client(base_url=self.settings.rest_base_url)
+        self.corpus = Corpus()
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    app.state.atlas = _State()
+    yield
+    app.state.atlas.rest_client.close()
+
+
+app = FastAPI(title="Atlas Copilot API", version="0.1.0", lifespan=lifespan)
+
+# Bound concurrent ingestions so we never overwhelm upstream sources.
+_ingest_semaphore = asyncio.Semaphore(5)
+
+
+# --- Contracts ---
+
+
+class IngestRequest(BaseModel):
+    """Which sources to ingest. ``None`` disables a source."""
+
+    markdown_dir: str | None = None
+    csv_path: str | None = None
+    include_rest: bool = True
+
+
+class QualityIssueOut(BaseModel):
+    severity: str
+    source: str
+    message: str
+
+
+class IngestResponse(BaseModel):
+    loaded: int
+    skipped: int
+    errors: list[str]
+    quality_issues: list[QualityIssueOut]
+    documents: int
+    tickets: int
+
+
+class DocumentSummary(BaseModel):
+    id: str
+    title: str
+    source_uri: str
+
+
+class HealthResponse(BaseModel):
+    status: str = "ok"
+
+
+# --- Endpoints ---
+
+
+@app.get("/health", response_model=HealthResponse)
+def health() -> HealthResponse:
+    """Liveness probe — must stay cheap and dependency-free."""
+    return HealthResponse()
+
+
+@app.post("/ingest", response_model=IngestResponse)
+async def ingest(req: IngestRequest) -> IngestResponse:
+    """Run the ingestion pipeline over the requested sources."""
+    state: _State = app.state.atlas
+
+    async with _ingest_semaphore:
+        # run_pipeline is synchronous — offload to a thread so the event
+        # loop stays free for other requests.
+        report = await asyncio.to_thread(
+            run_pipeline,
+            state.settings,
+            markdown_dir=req.markdown_dir,
+            csv_path=req.csv_path,
+            rest_client=state.rest_client,
+            include_rest=req.include_rest,
+        )
+
+    state.corpus = report.corpus
+    return IngestResponse(
+        loaded=report.loaded,
+        skipped=report.skipped,
+        errors=report.errors,
+        quality_issues=[
+            QualityIssueOut(severity=i.severity, source=i.source, message=i.message)
+            for i in report.quality_issues
+        ],
+        documents=len(report.corpus.documents),
+        tickets=len(report.corpus.tickets),
+    )
+
+
+@app.get("/documents", response_model=list[DocumentSummary])
+def list_documents() -> list[DocumentSummary]:
+    """List documents from the most recently ingested corpus."""
+    state: _State = app.state.atlas
+    return [
+        DocumentSummary(id=d.id, title=d.title, source_uri=d.source_uri)
+        for d in state.corpus.documents
+    ]
+```
+
+### File: `tests/test_api.py`
+
+```python
+"""Tests for the Atlas Copilot FastAPI service."""
+
+from collections.abc import Callable
+from pathlib import Path
+
+import httpx
+from fastapi.testclient import TestClient
+
+from atlas_copilot.api import app
+
+
+def mock_client(
+    handler: Callable[[httpx.Request], httpx.Response],
+) -> httpx.Client:
+    return httpx.Client(
+        transport=httpx.MockTransport(handler),
+        base_url="https://api.test",
+    )
+
+
+def empty_rest_handler(request: httpx.Request) -> httpx.Response:
+    return httpx.Response(200, json={"items": [], "has_more": False})
+
+
+def use_mock_rest() -> None:
+    """Point the app's REST client at an empty mock (call inside `with`)."""
+    app.state.atlas.rest_client = mock_client(empty_rest_handler)
+
+
+def test_health() -> None:
+    with TestClient(app) as client:
+        use_mock_rest()
+        resp = client.get("/health")
+    assert resp.status_code == 200
+    assert resp.json() == {"status": "ok"}
+
+
+def test_ingest_validation_error() -> None:
+    with TestClient(app) as client:
+        use_mock_rest()
+        resp = client.post("/ingest", json={"markdown_dir": 123})
+    assert resp.status_code == 422
+
+
+def test_documents_empty_before_ingest() -> None:
+    with TestClient(app) as client:
+        use_mock_rest()
+        resp = client.get("/documents")
+    assert resp.status_code == 200
+    assert resp.json() == []
+
+
+def test_ingest_markdown_and_list_documents(tmp_path: Path) -> None:
+    (tmp_path / "guide.md").write_text(
+        "---\nid: guide-1\ntitle: Setup Guide\n---\n# Setup\n\nSteps.\n",
+        encoding="utf-8",
+    )
+    with TestClient(app) as client:
+        use_mock_rest()
+        resp = client.post(
+            "/ingest",
+            json={"markdown_dir": str(tmp_path), "include_rest": False},
+        )
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["loaded"] == 1
+        assert body["documents"] == 1
+        assert body["skipped"] == 0
+
+        docs = client.get("/documents")
+        assert docs.status_code == 200
+        assert docs.json() == [
+            {
+                "id": "guide-1",
+                "title": "Setup Guide",
+                "source_uri": (tmp_path / "guide.md").as_uri(),
+            }
+        ]
+
+
+def test_ingest_reports_skipped_rows(tmp_path: Path) -> None:
+    csv_file = tmp_path / "tickets.csv"
+    csv_file.write_text(
+        "id,title,requester,description\nT-1,Login fails,jane@x.com,desc\n,, , ,\n",
+        encoding="utf-8",
+    )
+    with TestClient(app) as client:
+        use_mock_rest()
+        resp = client.post(
+            "/ingest",
+            json={"csv_path": str(csv_file), "include_rest": False},
+        )
+        body = resp.json()
+        assert body["loaded"] == 1
+        assert body["skipped"] == 1
+        assert body["tickets"] == 1
+        assert any("row 3" in e for e in body["errors"])
+```
+
+### File: `Dockerfile` (project root)
+
+```dockerfile
+FROM python:3.12-slim
+
+WORKDIR /app
+
+# Install uv from its official image
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
+
+# Copy dependency manifests first so this layer is cached across code changes
+COPY pyproject.toml uv.lock ./
+RUN uv sync --frozen --no-dev
+
+# Copy application source
+COPY src/ ./src/
+
+ENV PATH="/app/.venv/bin:$PATH"
+
+EXPOSE 8000
+
+CMD ["uvicorn", "atlas_copilot.api:app", "--host", "0.0.0.0", "--port", "8000"]
+```
+
+### File: `.dockerignore` (project root)
+
+```text
+.venv/
+.git/
+.gitignore
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+__pycache__/
+*.pyc
+tests/
+docs/
+learning-guides/
+.vscode/
+.env
+```
+
+### Build & verify commands
+
+```powershell
+uv sync
+uv run ruff check . && uv run ruff format .
+uv run mypy          # → Success: no issues found
+uv run pytest        # → all pass, coverage ≥ 80%
+
+uv run uvicorn atlas_copilot.api:app --reload
+# → open http://localhost:8000/docs (Swagger UI)
+# → curl http://localhost:8000/health → {"status":"ok"}
+
+docker build -t atlas-copilot .
+docker run -p 8000:8000 atlas-copilot
+# → curl http://localhost:8000/health → {"status":"ok"} from container
+```
+
+### Line-by-line highlights
+
+- `@asynccontextmanager` + `lifespan` — FastAPI startup/shutdown hook: creates `_State` (settings, REST client, empty corpus) on boot, closes the HTTP client on shutdown.
+- `app.state.atlas` — attaches state to the app so endpoints can reach it.
+- `_ingest_semaphore = asyncio.Semaphore(5)` — at most 5 ingestions run concurrently; the rest queue.
+- `async def ingest` — async endpoint; FastAPI runs it on the event loop.
+- `await asyncio.to_thread(run_pipeline, ...)` — `run_pipeline` is sync/blocking; `to_thread` runs it in a worker thread so the event loop isn't frozen.
+- `response_model=IngestResponse` — FastAPI validates/serializes output against the pydantic model automatically.
+- `TestClient(app)` — in-process test client; `with` triggers lifespan startup.
+- `use_mock_rest()` — swaps the app's REST client for an `httpx.MockTransport` fake so tests never hit the network.
+- Dockerfile layer order — `pyproject.toml`/`uv.lock` copied and `uv sync` run BEFORE `src/`, so code changes don't bust the dependency cache.
+- `uv sync --frozen --no-dev` — installs exactly `uv.lock` versions, skips pytest/ruff/mypy in the image.

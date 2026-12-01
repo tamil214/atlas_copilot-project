@@ -706,3 +706,488 @@ Ensure `uv.lock` is committed (it changed when deps were added). `.gitignore` al
 - [ ] No `.venv`/caches/`.env` transferred — all regenerated locally.
 - [ ] Another beginner can recreate models + tests from §5/§6 code alone.
 - [ ] Commit includes updated `pyproject.toml` + `uv.lock`.
+
+---
+
+## 16. Complete Source Code Listing
+
+> Every file Day 2 adds or changes, verbatim. Start from the Day 1 project.
+
+### Step 0: dependencies
+
+```powershell
+uv add pydantic
+uv add --dev mypy pytest-cov
+```
+
+### File: `pyproject.toml` (updated — Day 2 state)
+
+Only these sections change vs Day 1:
+
+```toml
+[project]
+# ... name/version/description unchanged ...
+dependencies = [
+    "pydantic>=2.14.4",
+]
+
+[dependency-groups]
+dev = [
+    "mypy>=1.13",
+    "pytest>=8.0",
+    "pytest-cov>=6.0",
+    "ruff>=0.6",
+]
+
+# ... build-system / hatch / ruff sections unchanged ...
+
+[tool.mypy]
+python_version = "3.12"
+mypy_path = "src"
+files = ["src", "tests"]
+strict = true
+warn_unreachable = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q --cov=atlas_copilot --cov-report=term-missing --cov-fail-under=80"
+```
+
+### File: `src/atlas_copilot/errors.py`
+
+```python
+"""Custom error hierarchy for Atlas Copilot.
+
+The hierarchy lets callers distinguish recoverable problems (bad input,
+invalid state transitions) from fatal/internal ones:
+
+- ``ValidationError`` / ``InvalidStateTransitionError`` are recoverable —
+  the caller can fix the input or retry with a different state.
+- ``AtlasInternalError`` signals an unexpected failure that should not be
+  swallowed.
+"""
+
+
+class AtlasError(Exception):
+    """Base class for all Atlas Copilot errors."""
+
+
+class ValidationError(AtlasError, ValueError):
+    """Recoverable: input failed domain validation."""
+
+
+class NotFoundError(AtlasError):
+    """Recoverable: a referenced entity does not exist."""
+
+
+class InvalidStateTransitionError(AtlasError):
+    """Recoverable: an operation is not allowed in the current state."""
+
+
+class AtlasInternalError(AtlasError):
+    """Fatal: an unexpected internal failure."""
+```
+
+### File: `src/atlas_copilot/models/__init__.py`
+
+```python
+"""Typed domain models for Atlas Copilot."""
+
+from atlas_copilot.models.agent_run import AgentRun, AgentRunStatus
+from atlas_copilot.models.answer import Answer
+from atlas_copilot.models.document import Document
+from atlas_copilot.models.ticket import Ticket, TicketPriority, TicketStatus
+
+__all__ = [
+    "AgentRun",
+    "AgentRunStatus",
+    "Answer",
+    "Document",
+    "Ticket",
+    "TicketPriority",
+    "TicketStatus",
+]
+```
+
+> Day 3 adds `Corpus` to this file.
+
+### File: `src/atlas_copilot/models/ticket.py`
+
+```python
+"""Support ticket domain model."""
+
+from datetime import UTC, datetime
+from enum import StrEnum
+
+from pydantic import BaseModel, Field, field_validator
+
+from atlas_copilot.errors import InvalidStateTransitionError
+
+
+class TicketStatus(StrEnum):
+    """Lifecycle states for a support ticket."""
+
+    OPEN = "open"
+    IN_PROGRESS = "in_progress"
+    RESOLVED = "resolved"
+    CLOSED = "closed"
+
+
+class TicketPriority(StrEnum):
+    """Relative urgency of a support ticket."""
+
+    LOW = "low"
+    MEDIUM = "medium"
+    HIGH = "high"
+    URGENT = "urgent"
+
+
+_TERMINAL_STATES = {TicketStatus.RESOLVED, TicketStatus.CLOSED}
+
+
+class Ticket(BaseModel):
+    """A customer support ticket."""
+
+    id: str = Field(min_length=1, max_length=64)
+    title: str = Field(min_length=1, max_length=200)
+    description: str = Field(default="", max_length=10_000)
+    status: TicketStatus = TicketStatus.OPEN
+    priority: TicketPriority = TicketPriority.MEDIUM
+    requester: str = Field(min_length=1, max_length=200)
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+
+    @field_validator("id", "title", "requester")
+    @classmethod
+    def _reject_blank(cls, value: str) -> str:
+        if not value.strip():
+            msg = "value must not be blank"
+            raise ValueError(msg)
+        return value
+
+    @property
+    def is_terminal(self) -> bool:
+        """Whether the ticket can no longer change state."""
+        return self.status in _TERMINAL_STATES
+
+    def transition_to(self, new_status: TicketStatus) -> "Ticket":
+        """Return a copy of the ticket in ``new_status``.
+
+        Raises:
+            InvalidStateTransitionError: If the ticket is already in a
+                terminal state.
+        """
+        if self.is_terminal:
+            msg = f"cannot transition ticket {self.id!r} from {self.status!r}"
+            raise InvalidStateTransitionError(msg)
+        return self.model_copy(update={"status": new_status})
+```
+
+### File: `src/atlas_copilot/models/document.py`
+
+```python
+"""Knowledge document domain model."""
+
+from datetime import UTC, datetime
+
+from pydantic import BaseModel, Field, field_validator
+
+
+class Document(BaseModel):
+    """A knowledge-base document that answers can cite."""
+
+    id: str = Field(min_length=1, max_length=64)
+    title: str = Field(min_length=1, max_length=300)
+    source_uri: str = Field(min_length=1, max_length=2000)
+    content: str = Field(min_length=1)
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+
+    @field_validator("id", "title", "source_uri", "content")
+    @classmethod
+    def _reject_blank(cls, value: str) -> str:
+        if not value.strip():
+            msg = "value must not be blank"
+            raise ValueError(msg)
+        return value
+```
+
+### File: `src/atlas_copilot/models/answer.py`
+
+```python
+"""Generated answer domain model."""
+
+from datetime import UTC, datetime
+
+from pydantic import BaseModel, Field, field_validator
+
+
+class Answer(BaseModel):
+    """A generated answer to a support question, with citations."""
+
+    id: str = Field(min_length=1, max_length=64)
+    ticket_id: str = Field(min_length=1, max_length=64)
+    question: str = Field(min_length=1, max_length=10_000)
+    text: str = Field(min_length=1)
+    citations: list[str] = Field(default_factory=list)
+    confidence: float = Field(default=1.0, ge=0.0, le=1.0)
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+
+    @field_validator("id", "ticket_id", "question", "text")
+    @classmethod
+    def _reject_blank(cls, value: str) -> str:
+        if not value.strip():
+            msg = "value must not be blank"
+            raise ValueError(msg)
+        return value
+```
+
+### File: `src/atlas_copilot/models/agent_run.py`
+
+```python
+"""Agent run domain model."""
+
+from datetime import UTC, datetime
+from enum import StrEnum
+
+from pydantic import BaseModel, Field, field_validator, model_validator
+
+
+class AgentRunStatus(StrEnum):
+    """Lifecycle states for an agent run."""
+
+    PENDING = "pending"
+    RUNNING = "running"
+    SUCCEEDED = "succeeded"
+    FAILED = "failed"
+
+
+class AgentRun(BaseModel):
+    """A single execution of an agent."""
+
+    id: str = Field(min_length=1, max_length=64)
+    agent_name: str = Field(min_length=1, max_length=100)
+    status: AgentRunStatus = AgentRunStatus.PENDING
+    input_summary: str = Field(default="", max_length=2000)
+    output_summary: str = Field(default="", max_length=2000)
+    error: str | None = Field(default=None, max_length=2000)
+    started_at: datetime | None = None
+    finished_at: datetime | None = None
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+
+    @field_validator("id", "agent_name")
+    @classmethod
+    def _reject_blank(cls, value: str) -> str:
+        if not value.strip():
+            msg = "value must not be blank"
+            raise ValueError(msg)
+        return value
+
+    @model_validator(mode="after")
+    def _check_timestamps(self) -> "AgentRun":
+        if (
+            self.finished_at is not None
+            and self.started_at is not None
+            and self.finished_at < self.started_at
+        ):
+            msg = "finished_at must not be before started_at"
+            raise ValueError(msg)
+        if self.status == AgentRunStatus.FAILED and not self.error:
+            msg = "a failed run must record an error"
+            raise ValueError(msg)
+        return self
+```
+
+### File: `tests/test_models.py`
+
+```python
+"""Tests for Atlas Copilot domain models and error hierarchy."""
+
+from datetime import UTC, datetime, timedelta
+
+import pytest
+from pydantic import ValidationError as PydanticValidationError
+
+from atlas_copilot.errors import (
+    AtlasError,
+    AtlasInternalError,
+    InvalidStateTransitionError,
+    NotFoundError,
+    ValidationError,
+)
+from atlas_copilot.models import (
+    AgentRun,
+    AgentRunStatus,
+    Answer,
+    Document,
+    Ticket,
+    TicketPriority,
+    TicketStatus,
+)
+
+
+def make_ticket(**overrides: object) -> Ticket:
+    defaults: dict[str, object] = {
+        "id": "T-1",
+        "title": "Login fails",
+        "requester": "jane@example.com",
+    }
+    return Ticket(**(defaults | overrides))  # type: ignore[arg-type]
+
+
+# --- Ticket ---
+
+
+def test_ticket_valid_defaults() -> None:
+    ticket = make_ticket()
+    assert ticket.status == TicketStatus.OPEN
+    assert ticket.priority == TicketPriority.MEDIUM
+    assert ticket.created_at.tzinfo is not None
+
+
+def test_ticket_rejects_blank_id() -> None:
+    with pytest.raises(PydanticValidationError):
+        make_ticket(id="   ")
+
+
+def test_ticket_rejects_empty_title() -> None:
+    with pytest.raises(PydanticValidationError):
+        make_ticket(title="")
+
+
+def test_ticket_transition_open_to_in_progress() -> None:
+    ticket = make_ticket().transition_to(TicketStatus.IN_PROGRESS)
+    assert ticket.status == TicketStatus.IN_PROGRESS
+
+
+def test_ticket_terminal_state_blocks_transition() -> None:
+    ticket = make_ticket().transition_to(TicketStatus.RESOLVED)
+    assert ticket.is_terminal
+    with pytest.raises(InvalidStateTransitionError):
+        ticket.transition_to(TicketStatus.CLOSED)
+
+
+def test_ticket_invalid_status_rejected() -> None:
+    with pytest.raises(PydanticValidationError):
+        make_ticket(status="bogus")
+
+
+# --- Document ---
+
+
+def test_document_valid() -> None:
+    doc = Document(
+        id="D-1",
+        title="VPN setup",
+        source_uri="https://kb.example.com/vpn",
+        content="Step 1: ...",
+    )
+    assert doc.id == "D-1"
+
+
+def test_document_rejects_blank_content() -> None:
+    with pytest.raises(PydanticValidationError):
+        Document(id="D-1", title="T", source_uri="https://x", content="  ")
+
+
+# --- Answer ---
+
+
+def test_answer_valid_with_citations() -> None:
+    answer = Answer(
+        id="A-1",
+        ticket_id="T-1",
+        question="How do I reset my password?",
+        text="Use the self-service portal.",
+        citations=["D-1", "D-2"],
+        confidence=0.9,
+    )
+    assert answer.citations == ["D-1", "D-2"]
+
+
+def test_answer_rejects_confidence_out_of_range() -> None:
+    with pytest.raises(PydanticValidationError):
+        Answer(
+            id="A-1",
+            ticket_id="T-1",
+            question="q",
+            text="a",
+            confidence=1.5,
+        )
+
+
+def test_answer_defaults() -> None:
+    answer = Answer(id="A-1", ticket_id="T-1", question="q", text="a")
+    assert answer.citations == []
+    assert answer.confidence == 1.0
+
+
+# --- AgentRun ---
+
+
+def test_agent_run_valid_succeeded() -> None:
+    start = datetime.now(UTC)
+    run = AgentRun(
+        id="R-1",
+        agent_name="triage",
+        status=AgentRunStatus.SUCCEEDED,
+        started_at=start,
+        finished_at=start + timedelta(seconds=5),
+    )
+    assert run.status == AgentRunStatus.SUCCEEDED
+
+
+def test_agent_run_failed_requires_error() -> None:
+    with pytest.raises(PydanticValidationError):
+        AgentRun(
+            id="R-1",
+            agent_name="triage",
+            status=AgentRunStatus.FAILED,
+        )
+
+
+def test_agent_run_rejects_finished_before_started() -> None:
+    start = datetime.now(UTC)
+    with pytest.raises(PydanticValidationError):
+        AgentRun(
+            id="R-1",
+            agent_name="triage",
+            started_at=start,
+            finished_at=start - timedelta(seconds=1),
+        )
+
+
+# --- Error hierarchy ---
+
+
+def test_error_hierarchy_is_catchable_as_atlas_error() -> None:
+    for exc in (
+        ValidationError("bad input"),
+        NotFoundError("missing"),
+        InvalidStateTransitionError("nope"),
+        AtlasInternalError("boom"),
+    ):
+        assert isinstance(exc, AtlasError)
+        assert isinstance(exc, Exception)
+
+
+def test_validation_error_is_value_error() -> None:
+    assert isinstance(ValidationError("x"), ValueError)
+```
+
+### Build & verify commands
+
+```powershell
+uv sync
+uv run ruff check . && uv run ruff format .
+uv run mypy          # → Success: no issues found
+uv run pytest        # → 18 passed, coverage ≥ 80%
+```
+
+### Line-by-line highlights
+
+- `Field(min_length=1, max_length=64)` — pydantic constraint: string length bounds, checked at construction.
+- `default_factory=lambda: datetime.now(UTC)` — fresh timestamp per instance (never a shared mutable default).
+- `@field_validator("id", "title", "requester")` — runs `_reject_blank` on those fields after type checks; `value.strip()` catches whitespace-only strings.
+- `StrEnum` — enum whose values are strings; `TicketStatus("open")` works and serializes to JSON cleanly.
+- `model_copy(update={"status": new_status})` — returns a modified copy (pydantic models are mutable but this keeps transitions explicit).
+- `@model_validator(mode="after")` — runs after all fields validate; `self` is a complete object; must `return self`.
+- `ValidationError(AtlasError, ValueError)` — multiple inheritance: catchable as both domain error and builtin `ValueError`.

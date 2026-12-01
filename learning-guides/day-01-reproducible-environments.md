@@ -728,3 +728,294 @@ git push -u origin main
 - [ ] Expected output can be reproduced (`atlas-copilot 0.1.0`, `2 passed`).
 - [ ] Project can be transferred to another machine (git clone + `uv sync`).
 - [ ] Another beginner can independently recreate the implementation.
+
+---
+
+## 16. Complete Source Code Listing
+
+> Every file needed for Day 1, verbatim. Create each file at the exact path shown. Code blocks are complete — no placeholders.
+
+### File: `.python-version` (project root)
+
+```text
+3.12
+```
+
+Tells uv which Python version to provision/use.
+
+### File: `pyproject.toml` (project root)
+
+```toml
+[project]
+name = "atlas-copilot"
+version = "0.1.0"
+description = "Enterprise support-and-knowledge copilot"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = []
+
+[project.scripts]
+atlas = "atlas_copilot.cli:main"
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0",
+    "ruff>=0.6",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/atlas_copilot"]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = [
+    "E",   # pycodestyle errors
+    "F",   # pyflakes
+    "I",   # isort
+    "UP",  # pyupgrade
+    "B",   # flake8-bugbear
+    "SIM", # flake8-simplify
+    "TID", # tidy imports
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+```
+
+> **Note:** Days 2–4 add `pydantic`, `httpx`, `pydantic-settings`, `fastapi`, `uvicorn` to `dependencies`, `mypy`/`pytest-cov` to `dev`, and extend `addopts` with coverage flags. The Day 2+ version of this file is shown in the Day 2 guide.
+
+### File: `.gitignore` (project root)
+
+```gitignore
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Python caches
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Tool caches
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+coverage.xml
+htmlcov/
+
+# Secrets / local env
+.env
+.env.*
+!.env.example
+
+# IDE
+.vscode/
+.idea/
+*.swp
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Course handbook documents (not project code)
+docs/
+
+# Pytest temp dirs
+pytest-cache-files-*/
+```
+
+### File: `README.md` (project root)
+
+```markdown
+# Atlas Copilot
+
+An enterprise support-and-knowledge copilot. Atlas Copilot ingests support
+tickets and documents, answers questions with citations, and — in later
+iterations — acts through a team of agents behind a React front end.
+
+This repository is built day by day across the Python to Agentic AI program.
+Day 1 establishes the foundations: a reproducible, lint-clean Python project
+with a working command-line entrypoint.
+
+## Prerequisites
+
+- [uv](https://docs.astral.sh/uv/) (Python package/project manager)
+- Python 3.12+ (uv will provision it automatically)
+
+## Setup
+
+```powershell
+uv sync
+```
+
+This creates a `.venv` and installs runtime and dev dependencies (pinned via
+`uv.lock`).
+
+## Usage
+
+```powershell
+uv run atlas --version
+```
+
+## Development
+
+Run the lint gate:
+
+```powershell
+uv run ruff check .
+uv run ruff format --check .
+```
+
+Run the test suite:
+
+```powershell
+uv run pytest
+```
+
+## Architecture
+
+```
+src/atlas_copilot/
+├── cli.py        # `atlas` command-line entrypoint
+├── models.py     # domain models — TBD (Day 2)
+├── ingestion.py  # data ingestion — TBD (Day 3)
+├── api.py        # HTTP API — TBD (Day 4)
+└── agents.py     # agent orchestration — TBD
+```
+
+The layout above is a placeholder that will grow as features are added over
+the coming days. Each module has an obvious home for the code it will hold.
+
+## Project Status
+
+| Day | Milestone |
+|-----|-----------|
+| 1   | Reproducible scaffold, lint/test gates, `atlas --version` CLI |
+```
+
+### File: `.vscode/settings.json` (project root, optional)
+
+```json
+{
+  "python.defaultInterpreterPath": "${workspaceFolder}/.venv/Scripts/python.exe",
+  "python.testing.pytestEnabled": true,
+  "python.testing.pytestArgs": ["tests"]
+}
+```
+
+> On macOS/Linux use `.venv/bin/python` instead of `.venv/Scripts/python.exe`.
+
+### File: `src/atlas_copilot/__init__.py`
+
+```python
+"""Atlas Copilot - enterprise support-and-knowledge copilot."""
+
+__version__ = "0.1.0"
+```
+
+### File: `src/atlas_copilot/cli.py`
+
+```python
+"""Command-line interface for Atlas Copilot."""
+
+import argparse
+
+from atlas_copilot import __version__
+
+
+def main() -> None:
+    """Entry point for the ``atlas`` command."""
+    parser = argparse.ArgumentParser(
+        prog="atlas",
+        description="Atlas Copilot - enterprise support-and-knowledge copilot.",
+    )
+    parser.add_argument(
+        "--version",
+        action="version",
+        version=f"atlas-copilot {__version__}",
+    )
+    parser.parse_args()
+```
+
+### Files: `src/atlas_copilot/models.py`, `ingestion.py`, `api.py`, `agents.py`
+
+Each is a placeholder — one docstring only:
+
+```python
+"""Domain models for Atlas Copilot — populated on Day 2."""
+```
+
+```python
+"""Data ingestion pipeline — populated on Day 3."""
+```
+
+```python
+"""HTTP API layer — populated on Day 4."""
+```
+
+```python
+"""Agent orchestration — populated in later days."""
+```
+
+### File: `tests/__init__.py`
+
+```python
+"""Test suite for Atlas Copilot."""
+```
+
+### File: `tests/test_cli.py`
+
+```python
+"""Tests for the atlas command-line interface."""
+
+import pytest
+
+from atlas_copilot import __version__
+from atlas_copilot.cli import main
+
+
+def test_no_args_runs_cleanly(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("sys.argv", ["atlas"])
+    main()
+
+
+def test_version_output(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr("sys.argv", ["atlas", "--version"])
+    with pytest.raises(SystemExit) as exc_info:
+        main()
+    assert exc_info.value.code == 0
+    out = capsys.readouterr().out
+    assert f"atlas-copilot {__version__}" in out
+```
+
+### Build & verify commands
+
+```powershell
+uv sync                    # creates .venv, installs deps, generates uv.lock
+uv run ruff check .        # → All checks passed!
+uv run ruff format .       # formats code
+uv run pytest              # → 2 passed
+uv run atlas --version     # → atlas-copilot 0.1.0
+```
+
+### Line-by-line: `cli.py`
+
+- `import argparse` — loads Python's built-in CLI argument parser.
+- `from atlas_copilot import __version__` — imports the version string from the package.
+- `def main() -> None:` — the function `pyproject.toml` points `atlas` at. `-> None` = returns nothing.
+- `argparse.ArgumentParser(prog="atlas", ...)` — creates the parser; `prog` is the name shown in help text.
+- `parser.add_argument("--version", action="version", version=...)` — declares a flag that prints the version and exits.
+- `parser.parse_args()` — reads `sys.argv`, matches flags, runs actions (or prints help/errors).

@@ -803,3 +803,822 @@ Verify `.env` is NOT staged (`git status` should not list it). `uv.lock` updated
 - [ ] `.env` gitignored; secrets via `ATLAS_*` env vars only.
 - [ ] Tests run offline via `MockTransport` — no API key needed.
 - [ ] Another beginner can recreate loaders + tests from §5 code.
+
+---
+
+## 16. Complete Source Code Listing
+
+> Every file Day 3 adds, verbatim. Start from the Day 2 project.
+
+### Step 0: dependencies
+
+```powershell
+uv add httpx pydantic-settings
+```
+
+`pyproject.toml` `dependencies` becomes:
+
+```toml
+dependencies = [
+    "httpx>=0.28.1",
+    "pydantic>=2.14.4",
+    "pydantic-settings>=2.15.0",
+]
+```
+
+### File: `src/atlas_copilot/models/corpus.py`
+
+```python
+"""Normalized corpus: the single schema all sources merge into."""
+
+from pydantic import BaseModel, Field
+
+from atlas_copilot.models.document import Document
+from atlas_copilot.models.ticket import Ticket
+
+
+class Corpus(BaseModel):
+    """The clean, validated collection Atlas Copilot reasons over."""
+
+    documents: list[Document] = Field(default_factory=list)
+    tickets: list[Ticket] = Field(default_factory=list)
+```
+
+### File: `src/atlas_copilot/models/__init__.py` (updated)
+
+```python
+"""Typed domain models for Atlas Copilot."""
+
+from atlas_copilot.models.agent_run import AgentRun, AgentRunStatus
+from atlas_copilot.models.answer import Answer
+from atlas_copilot.models.corpus import Corpus
+from atlas_copilot.models.document import Document
+from atlas_copilot.models.ticket import Ticket, TicketPriority, TicketStatus
+
+__all__ = [
+    "AgentRun",
+    "AgentRunStatus",
+    "Answer",
+    "Corpus",
+    "Document",
+    "Ticket",
+    "TicketPriority",
+    "TicketStatus",
+]
+```
+
+### File: `src/atlas_copilot/ingest/__init__.py`
+
+```python
+"""Ingestion pipeline: load heterogeneous sources into one clean corpus."""
+
+from atlas_copilot.ingest.pipeline import IngestReport, run_pipeline
+from atlas_copilot.ingest.quality import QualityIssue, check_corpus
+from atlas_copilot.ingest.settings import Settings
+from atlas_copilot.models import Corpus
+
+__all__ = [
+    "Corpus",
+    "IngestReport",
+    "QualityIssue",
+    "Settings",
+    "check_corpus",
+    "run_pipeline",
+]
+```
+
+### File: `src/atlas_copilot/ingest/types.py`
+
+```python
+"""Shared result type for source loaders."""
+
+from dataclasses import dataclass, field
+
+
+@dataclass
+class SourceResult[T]:
+    """Outcome of loading one source.
+
+    Malformed records are skipped and recorded in ``errors`` rather than
+    aborting the whole run.
+    """
+
+    source: str
+    items: list[T] = field(default_factory=list)
+    errors: list[str] = field(default_factory=list)
+
+    @property
+    def skipped(self) -> int:
+        return len(self.errors)
+```
+
+### File: `src/atlas_copilot/ingest/settings.py`
+
+```python
+"""Environment-driven configuration for the ingestion pipeline.
+
+All settings come from environment variables prefixed with ``ATLAS_``
+(or a local ``.env`` file, which is gitignored). Secrets are held as
+``SecretStr`` so they never leak into logs or reprs.
+"""
+
+from pydantic import Field, SecretStr
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    """Runtime configuration for Atlas Copilot."""
+
+    model_config = SettingsConfigDict(
+        env_prefix="ATLAS_",
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    # REST source
+    rest_base_url: str = "https://api.example.com"
+    rest_api_key: SecretStr | None = None
+    rest_timeout_seconds: float = Field(default=10.0, gt=0)
+    rest_max_retries: int = Field(default=3, ge=0)
+    rest_backoff_base_seconds: float = Field(default=0.5, ge=0)
+    rest_page_size: int = Field(default=100, ge=1, le=1000)
+```
+
+### File: `src/atlas_copilot/ingest/markdown.py`
+
+```python
+"""Loader for Markdown knowledge documents.
+
+Each ``*.md`` file becomes a :class:`Document`. Optional YAML-style front
+matter supplies ``id`` and ``title``; when absent they are derived from the
+filename and the first heading. Files with a malformed front-matter block
+are skipped and reported.
+"""
+
+from pathlib import Path
+
+from pydantic import ValidationError as PydanticValidationError
+
+from atlas_copilot.ingest.types import SourceResult
+from atlas_copilot.models import Document
+
+_FRONT_MATTER_DELIMITER = "---"
+
+
+def _parse_front_matter(text: str) -> tuple[dict[str, str], str]:
+    """Split ``text`` into (front_matter dict, body).
+
+    Raises:
+        ValueError: If the front-matter block is unterminated or a line is
+            not a ``key: value`` pair.
+    """
+    if not text.startswith(_FRONT_MATTER_DELIMITER):
+        return {}, text
+
+    lines = text.splitlines()
+    end = next(
+        (i for i in range(1, len(lines)) if lines[i].strip() == _FRONT_MATTER_DELIMITER),
+        None,
+    )
+    if end is None:
+        msg = "unterminated front matter"
+        raise ValueError(msg)
+
+    meta: dict[str, str] = {}
+    for line in lines[1:end]:
+        if not line.strip():
+            continue
+        if ":" not in line:
+            msg = f"invalid front-matter line: {line!r}"
+            raise ValueError(msg)
+        key, _, value = line.partition(":")
+        meta[key.strip()] = value.strip()
+
+    body = "\n".join(lines[end + 1 :]).strip()
+    return meta, body
+
+
+def _title_from_body(body: str, fallback: str) -> str:
+    for line in body.splitlines():
+        if line.startswith("# "):
+            return line[2:].strip()
+    return fallback
+
+
+def load_markdown_dir(directory: str | Path) -> SourceResult[Document]:
+    """Load every ``*.md`` file under ``directory`` into Documents."""
+    result = SourceResult[Document](source="markdown")
+    root = Path(directory)
+
+    if not root.is_dir():
+        result.errors.append(f"directory not found: {root}")
+        return result
+
+    for path in sorted(root.rglob("*.md")):
+        try:
+            text = path.read_text(encoding="utf-8")
+            meta, body = _parse_front_matter(text)
+            doc_id = meta.get("id") or path.stem
+            title = meta.get("title") or _title_from_body(body, path.stem)
+            content = body or text
+            result.items.append(
+                Document(
+                    id=doc_id,
+                    title=title,
+                    source_uri=path.as_uri(),
+                    content=content,
+                )
+            )
+        except (OSError, ValueError, PydanticValidationError) as exc:
+            result.errors.append(f"{path.name}: {exc}")
+
+    return result
+```
+
+### File: `src/atlas_copilot/ingest/csv_source.py`
+
+```python
+"""Loader for CSV exports of support tickets.
+
+Expected columns: ``id,title,requester,description,priority,status``.
+Rows that fail validation are skipped and reported; the run continues.
+"""
+
+import csv
+from pathlib import Path
+
+from pydantic import ValidationError as PydanticValidationError
+
+from atlas_copilot.ingest.types import SourceResult
+from atlas_copilot.models import Ticket, TicketPriority, TicketStatus
+
+_EXPECTED_COLUMNS = {"id", "title", "requester"}
+
+
+def load_tickets_csv(path: str | Path) -> SourceResult[Ticket]:
+    """Load tickets from a CSV file."""
+    result = SourceResult[Ticket](source="csv")
+    csv_path = Path(path)
+
+    if not csv_path.is_file():
+        result.errors.append(f"file not found: {csv_path}")
+        return result
+
+    with csv_path.open(newline="", encoding="utf-8") as fh:
+        reader = csv.DictReader(fh)
+        missing = _EXPECTED_COLUMNS - set(reader.fieldnames or [])
+        if missing:
+            result.errors.append(f"missing columns: {sorted(missing)}")
+            return result
+
+        for row_num, row in enumerate(reader, start=2):  # header is row 1
+            try:
+                result.items.append(
+                    Ticket(
+                        id=row["id"].strip(),
+                        title=row["title"].strip(),
+                        requester=row["requester"].strip(),
+                        description=(row.get("description") or "").strip(),
+                        priority=TicketPriority((row.get("priority") or "medium").strip().lower()),
+                        status=TicketStatus((row.get("status") or "open").strip().lower()),
+                    )
+                )
+            except (ValueError, PydanticValidationError) as exc:
+                result.errors.append(f"row {row_num}: {exc}")
+
+    return result
+```
+
+### File: `src/atlas_copilot/ingest/rest.py`
+
+```python
+"""Loader for a paginated REST ticket source.
+
+Handles flaky behaviour: timeouts, connection errors, HTTP 429 and 5xx are
+retried with exponential backoff. Records that fail validation are skipped.
+A source-level failure (retries exhausted, bad payload) is reported in
+``errors`` rather than raised, so one bad source doesn't kill the run.
+"""
+
+import time
+
+import httpx
+from pydantic import ValidationError as PydanticValidationError
+
+from atlas_copilot.ingest.settings import Settings
+from atlas_copilot.ingest.types import SourceResult
+from atlas_copilot.models import Ticket
+
+_RETRYABLE_STATUSES = {429, 500, 502, 503, 504}
+
+
+def _request_with_retry(
+    client: httpx.Client,
+    url: str,
+    params: dict[str, int | str],
+    settings: Settings,
+) -> httpx.Response:
+    """GET ``url`` with retries and exponential backoff."""
+    headers = {}
+    if settings.rest_api_key is not None:
+        headers["Authorization"] = f"Bearer {settings.rest_api_key.get_secret_value()}"
+
+    last_exc: Exception | None = None
+    for attempt in range(settings.rest_max_retries + 1):
+        try:
+            response = client.get(
+                url,
+                params=params,
+                headers=headers,
+                timeout=settings.rest_timeout_seconds,
+            )
+        except (httpx.TimeoutException, httpx.TransportError) as exc:
+            last_exc = exc
+        else:
+            if response.status_code not in _RETRYABLE_STATUSES:
+                response.raise_for_status()
+                return response
+            last_exc = httpx.HTTPStatusError(
+                f"retryable status {response.status_code}",
+                request=response.request,
+                response=response,
+            )
+
+        if attempt < settings.rest_max_retries:
+            delay = settings.rest_backoff_base_seconds * (2**attempt)
+            time.sleep(delay)
+
+    msg = f"request failed after {settings.rest_max_retries + 1} attempts: {last_exc}"
+    raise httpx.HTTPError(msg) from last_exc
+
+
+def load_tickets_rest(
+    settings: Settings,
+    client: httpx.Client | None = None,
+) -> SourceResult[Ticket]:
+    """Page through ``{rest_base_url}/tickets`` and validate each record."""
+    result = SourceResult[Ticket](source="rest")
+    owns_client = client is None
+    client = client or httpx.Client(base_url=settings.rest_base_url)
+
+    try:
+        page = 1
+        while True:
+            response = _request_with_retry(
+                client,
+                "/tickets",
+                {"page": page, "page_size": settings.rest_page_size},
+                settings,
+            )
+            payload = response.json()
+            items = payload.get("items") if isinstance(payload, dict) else payload
+            if not isinstance(items, list):
+                result.errors.append("unexpected payload: missing 'items' list")
+                break
+
+            for record in items:
+                try:
+                    result.items.append(Ticket.model_validate(record))
+                except (PydanticValidationError, TypeError, ValueError) as exc:
+                    result.errors.append(f"page {page}: {exc}")
+
+            has_more = bool(payload.get("has_more")) if isinstance(payload, dict) else False
+            if not has_more or not items:
+                break
+            page += 1
+    except (httpx.HTTPError, ValueError) as exc:
+        result.errors.append(str(exc))
+    finally:
+        if owns_client:
+            client.close()
+
+    return result
+```
+
+### File: `src/atlas_copilot/ingest/pipeline.py`
+
+```python
+"""Orchestrate the ingestion pipeline.
+
+Loads all configured sources, normalizes records into the shared domain
+models, merges them into one :class:`Corpus`, and reports what happened.
+"""
+
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import httpx
+
+from atlas_copilot.ingest.csv_source import load_tickets_csv
+from atlas_copilot.ingest.markdown import load_markdown_dir
+from atlas_copilot.ingest.quality import QualityIssue, check_corpus
+from atlas_copilot.ingest.rest import load_tickets_rest
+from atlas_copilot.ingest.settings import Settings
+from atlas_copilot.models import Corpus, Document, Ticket
+
+
+@dataclass
+class IngestReport:
+    """Summary of a pipeline run."""
+
+    corpus: Corpus
+    loaded: int
+    skipped: int
+    errors: list[str] = field(default_factory=list)
+    quality_issues: list[QualityIssue] = field(default_factory=list)
+
+
+def run_pipeline(
+    settings: Settings,
+    markdown_dir: str | Path | None = None,
+    csv_path: str | Path | None = None,
+    rest_client: httpx.Client | None = None,
+    include_rest: bool = True,
+) -> IngestReport:
+    """Run all enabled sources and return a merged, quality-checked corpus."""
+    documents: list[Document] = []
+    tickets: list[Ticket] = []
+    errors: list[str] = []
+    skipped = 0
+
+    if markdown_dir is not None:
+        md_result = load_markdown_dir(markdown_dir)
+        documents.extend(md_result.items)
+        errors.extend(md_result.errors)
+        skipped += md_result.skipped
+
+    if csv_path is not None:
+        csv_result = load_tickets_csv(csv_path)
+        tickets.extend(csv_result.items)
+        errors.extend(csv_result.errors)
+        skipped += csv_result.skipped
+
+    if include_rest:
+        rest_result = load_tickets_rest(settings, client=rest_client)
+        tickets.extend(rest_result.items)
+        errors.extend(rest_result.errors)
+        skipped += rest_result.skipped
+
+    corpus = Corpus(documents=documents, tickets=tickets)
+    return IngestReport(
+        corpus=corpus,
+        loaded=len(documents) + len(tickets),
+        skipped=skipped,
+        errors=errors,
+        quality_issues=check_corpus(corpus),
+    )
+```
+
+### File: `src/atlas_copilot/ingest/quality.py`
+
+```python
+"""Data-quality checks run over the normalized corpus."""
+
+from dataclasses import dataclass
+
+from atlas_copilot.models import Corpus
+
+
+@dataclass(frozen=True)
+class QualityIssue:
+    """A single data-quality finding."""
+
+    severity: str  # "error" | "warning"
+    source: str
+    message: str
+
+
+def check_corpus(corpus: Corpus) -> list[QualityIssue]:
+    """Validate the merged corpus and return any quality issues.
+
+    Checks: duplicate ids within each collection, and tickets with empty
+    descriptions (allowed by the model but suspicious for downstream QA).
+    """
+    issues: list[QualityIssue] = []
+
+    for label, items in (
+        ("document", corpus.documents),
+        ("ticket", corpus.tickets),
+    ):
+        seen: set[str] = set()
+        for item in items:
+            if item.id in seen:
+                issues.append(
+                    QualityIssue(
+                        severity="error",
+                        source=label,
+                        message=f"duplicate id: {item.id}",
+                    )
+                )
+            seen.add(item.id)
+
+    for ticket in corpus.tickets:
+        if not ticket.description.strip():
+            issues.append(
+                QualityIssue(
+                    severity="warning",
+                    source="ticket",
+                    message=f"ticket {ticket.id} has an empty description",
+                )
+            )
+
+    return issues
+```
+
+Delete the Day 1 placeholder `src/atlas_copilot/ingestion.py`.
+
+### File: `tests/test_ingest.py`
+
+```python
+"""Tests for the ingestion pipeline: loaders, retries, quality checks."""
+
+from collections.abc import Callable
+from pathlib import Path
+
+import httpx
+import pytest
+
+from atlas_copilot.ingest import Settings, check_corpus, run_pipeline
+from atlas_copilot.ingest.csv_source import load_tickets_csv
+from atlas_copilot.ingest.markdown import load_markdown_dir
+from atlas_copilot.ingest.rest import load_tickets_rest
+from atlas_copilot.models import Corpus, Ticket
+
+
+def make_settings(**overrides: object) -> Settings:
+    defaults: dict[str, object] = {
+        "rest_base_url": "https://api.test",
+        "rest_timeout_seconds": 1.0,
+        "rest_max_retries": 2,
+        "rest_backoff_base_seconds": 0.0,
+        "rest_page_size": 2,
+    }
+    return Settings(**(defaults | overrides))  # type: ignore[arg-type]
+
+
+def ticket_payload(**overrides: object) -> dict[str, object]:
+    base: dict[str, object] = {
+        "id": "T-1",
+        "title": "Login fails",
+        "requester": "jane@example.com",
+        "description": "Cannot log in",
+        "priority": "high",
+        "status": "open",
+    }
+    return base | overrides
+
+
+def mock_client(
+    handler: Callable[[httpx.Request], httpx.Response],
+) -> httpx.Client:
+    return httpx.Client(
+        transport=httpx.MockTransport(handler),
+        base_url="https://api.test",
+    )
+
+
+# --- Markdown loader ---
+
+
+def test_markdown_loads_front_matter(tmp_path: Path) -> None:
+    (tmp_path / "vpn.md").write_text(
+        "---\nid: vpn-setup\ntitle: VPN Setup Guide\n---\n# VPN Setup\n\nSteps...\n",
+        encoding="utf-8",
+    )
+    result = load_markdown_dir(tmp_path)
+    assert result.skipped == 0
+    assert result.items[0].id == "vpn-setup"
+    assert result.items[0].title == "VPN Setup Guide"
+    assert "Steps..." in result.items[0].content
+
+
+def test_markdown_derives_id_and_title_without_front_matter(tmp_path: Path) -> None:
+    (tmp_path / "password-reset.md").write_text(
+        "# Password Reset\n\nHow to reset.\n", encoding="utf-8"
+    )
+    result = load_markdown_dir(tmp_path)
+    assert result.items[0].id == "password-reset"
+    assert result.items[0].title == "Password Reset"
+
+
+def test_markdown_skips_malformed_front_matter(tmp_path: Path) -> None:
+    (tmp_path / "bad.md").write_text("---\nno-colon-line\n---\nbody\n", encoding="utf-8")
+    result = load_markdown_dir(tmp_path)
+    assert result.items == []
+    assert result.skipped == 1
+    assert "bad.md" in result.errors[0]
+
+
+def test_markdown_missing_directory_reports_error(tmp_path: Path) -> None:
+    result = load_markdown_dir(tmp_path / "nope")
+    assert result.items == []
+    assert result.skipped == 1
+
+
+# --- CSV loader ---
+
+
+def test_csv_loads_valid_rows(tmp_path: Path) -> None:
+    csv_file = tmp_path / "tickets.csv"
+    csv_file.write_text(
+        "id,title,requester,description,priority,status\n"
+        "T-1,Login fails,jane@x.com,Cannot log in,high,open\n"
+        "T-2,Slow report, bob@x.com ,,low,in_progress\n",
+        encoding="utf-8",
+    )
+    result = load_tickets_csv(csv_file)
+    assert result.skipped == 0
+    assert len(result.items) == 2
+    assert result.items[1].priority.value == "low"
+
+
+def test_csv_skips_malformed_row(tmp_path: Path) -> None:
+    csv_file = tmp_path / "tickets.csv"
+    csv_file.write_text(
+        "id,title,requester,description,priority,status\n"
+        "T-1,Login fails,jane@x.com,desc,high,open\n"
+        ",, , ,bogus,bogus\n",
+        encoding="utf-8",
+    )
+    result = load_tickets_csv(csv_file)
+    assert len(result.items) == 1
+    assert result.skipped == 1
+    assert "row 3" in result.errors[0]
+
+
+def test_csv_missing_file_reports_error(tmp_path: Path) -> None:
+    result = load_tickets_csv(tmp_path / "missing.csv")
+    assert result.items == []
+    assert result.skipped == 1
+
+
+def test_csv_missing_columns_reports_error(tmp_path: Path) -> None:
+    csv_file = tmp_path / "tickets.csv"
+    csv_file.write_text("id,title\nT-1,X\n", encoding="utf-8")
+    result = load_tickets_csv(csv_file)
+    assert result.items == []
+    assert "missing columns" in result.errors[0]
+
+
+# --- REST loader ---
+
+
+def test_rest_single_page() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"items": [ticket_payload()], "has_more": False})
+
+    result = load_tickets_rest(make_settings(), client=mock_client(handler))
+    assert result.skipped == 0
+    assert len(result.items) == 1
+    assert result.items[0].id == "T-1"
+
+
+def test_rest_paginates() -> None:
+    pages = {
+        1: {"items": [ticket_payload(id="T-1")], "has_more": True},
+        2: {"items": [ticket_payload(id="T-2")], "has_more": False},
+    }
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        page = int(request.url.params["page"])
+        return httpx.Response(200, json=pages[page])
+
+    result = load_tickets_rest(make_settings(), client=mock_client(handler))
+    assert {t.id for t in result.items} == {"T-1", "T-2"}
+
+
+def test_rest_retries_on_500_then_succeeds() -> None:
+    calls = {"n": 0}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls["n"] += 1
+        if calls["n"] == 1:
+            return httpx.Response(500, json={"error": "boom"})
+        return httpx.Response(200, json={"items": [ticket_payload()], "has_more": False})
+
+    result = load_tickets_rest(make_settings(), client=mock_client(handler))
+    assert calls["n"] == 2
+    assert len(result.items) == 1
+
+
+def test_rest_retries_exhausted_records_error() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(503, json={"error": "down"})
+
+    result = load_tickets_rest(make_settings(), client=mock_client(handler))
+    assert result.items == []
+    assert result.skipped == 1
+    assert "failed after" in result.errors[0]
+
+
+def test_rest_skips_invalid_record() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={
+                "items": [ticket_payload(), ticket_payload(id="  ", title="")],
+                "has_more": False,
+            },
+        )
+
+    result = load_tickets_rest(make_settings(), client=mock_client(handler))
+    assert len(result.items) == 1
+    assert result.skipped == 1
+
+
+def test_rest_timeout_retries() -> None:
+    calls = {"n": 0}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls["n"] += 1
+        if calls["n"] < 3:
+            raise httpx.TimeoutException("slow", request=request)
+        return httpx.Response(200, json={"items": [], "has_more": False})
+
+    result = load_tickets_rest(make_settings(), client=mock_client(handler))
+    assert calls["n"] == 3
+    assert result.skipped == 0
+
+
+# --- Quality checks ---
+
+
+def test_quality_flags_duplicate_ids() -> None:
+    corpus = Corpus(
+        tickets=[
+            Ticket(id="T-1", title="a", requester="r"),
+            Ticket(id="T-1", title="b", requester="r"),
+        ]
+    )
+    issues = check_corpus(corpus)
+    assert any(i.severity == "error" and "duplicate" in i.message for i in issues)
+
+
+def test_quality_warns_on_empty_description() -> None:
+    corpus = Corpus(tickets=[Ticket(id="T-1", title="a", requester="r")])
+    issues = check_corpus(corpus)
+    assert any(i.severity == "warning" for i in issues)
+
+
+def test_quality_clean_corpus() -> None:
+    corpus = Corpus(tickets=[Ticket(id="T-1", title="a", requester="r", description="d")])
+    assert check_corpus(corpus) == []
+
+
+# --- Pipeline + settings ---
+
+
+def test_run_pipeline_merges_sources(tmp_path: Path) -> None:
+    (tmp_path / "doc.md").write_text("# Guide\n\nContent.\n", encoding="utf-8")
+    csv_file = tmp_path / "tickets.csv"
+    csv_file.write_text(
+        "id,title,requester,description\nT-9,Issue,jane@x.com,desc\n",
+        encoding="utf-8",
+    )
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"items": [], "has_more": False})
+
+    report = run_pipeline(
+        make_settings(),
+        markdown_dir=tmp_path,
+        csv_path=csv_file,
+        rest_client=mock_client(handler),
+    )
+    assert report.loaded == 2
+    assert len(report.corpus.documents) == 1
+    assert len(report.corpus.tickets) == 1
+    assert report.quality_issues == []
+
+
+def test_settings_reads_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("ATLAS_REST_BASE_URL", "https://env.example.com")
+    monkeypatch.setenv("ATLAS_REST_API_KEY", "secret-token")
+    settings = Settings()
+    assert settings.rest_base_url == "https://env.example.com"
+    assert settings.rest_api_key is not None
+    assert settings.rest_api_key.get_secret_value() == "secret-token"
+```
+
+### Build & verify commands
+
+```powershell
+uv sync
+uv run ruff check . && uv run ruff format .
+uv run mypy          # → Success: no issues found
+uv run pytest        # → 37 passed, coverage ≥ 80%
+```
+
+### Line-by-line highlights
+
+- `SourceResult[T]` — PEP 695 generic dataclass: `items` = good records, `errors` = strings describing skips, `skipped` = `len(errors)`.
+- `_parse_front_matter` — returns `(meta_dict, body)`; `line.partition(":")` splits on the FIRST colon only (safe for values containing `:`).
+- `root.rglob("*.md")` — recursive glob: finds `.md` files in subdirectories too.
+- `csv.DictReader` — each row becomes a dict keyed by header names; `row.get("description") or ""` handles missing optional columns.
+- `enumerate(reader, start=2)` — row numbers in errors match the file (row 1 = header).
+- `_RETRYABLE_STATUSES = {429, 500, 502, 503, 504}` — only transient failures retry; 400/404 return immediately.
+- `2**attempt` — exponential backoff: delays of `base`, `2×base`, `4×base`.
+- `owns_client` — if caller passed a client, don't close it; only close clients we created.
+- `while True` + `break` on `not has_more or not items` — pagination loop with an empty-page safety break.
+- `Ticket.model_validate(record)` — validates a raw dict into a `Ticket`; raises `ValidationError` on bad data → caught per-record.
