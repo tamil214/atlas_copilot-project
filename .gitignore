@@ -221,3 +221,9 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Course handbook documents (not project code)
+docs/
+
+# Pytest temp dirs
+pytest-cache-files-*/
