@@ -545,3 +545,133 @@ A: `EXPOSE` documents the port in the image; `-p 8000:8000` actually publishes i
 ---
 
 *Next: [Day 5 — Reliable Model Calls](day-05-llm-calls.md) — schema-validated LLM output, cost caps, and telemetry.*
+
+---
+
+## 15. Machine-Independent Development & Reproducibility
+
+> Goal: recreate Day 4 on any fresh machine. Day 4 adds `fastapi` + `uvicorn` via uv, plus **Docker** for containerization — Docker is the one genuinely new tool to install.
+
+### A. Environment Setup from Scratch
+
+| Tool | Version | Install |
+|---|---|---|
+| uv | latest | https://docs.astral.sh/uv/getting-started/installation/ |
+| Git | 2.x | https://git-scm.com/downloads |
+| Docker Desktop | latest | https://www.docker.com/products/docker-desktop/ |
+| Python 3.12 | auto via uv | — |
+
+**OS:** Windows 10/11 (Docker Desktop with WSL2), macOS (Apple Silicon/Intel), Linux (Docker Engine).
+
+**Install Docker:**
+
+- Windows/macOS: download Docker Desktop installer → install → start it → wait for "Engine running" (whale icon steady).
+- Linux: `curl -fsSL https://get.docker.com | sh` then `sudo usermod -aG docker $USER` and re-login.
+
+**Verify:**
+
+```powershell
+docker --version        # Docker version 2x.x
+docker run hello-world  # pulls test image, prints "Hello from Docker!"
+uv --version
+```
+
+**PATH:** Docker Desktop adds itself; if `docker: command not found`, restart terminal or reinstall.
+
+**Troubleshooting:**
+
+- `docker: command not found` → Docker Desktop not started or PATH not refreshed; start Docker Desktop, restart terminal.
+- `permission denied` on Linux → `sudo usermod -aG docker $USER` then log out/in.
+- Docker Desktop won't start on Windows → enable WSL2 (`wsl --install` in admin PowerShell, reboot).
+- `uvicorn` port in use → change port: `--port 8001`.
+
+### B. Project Creation from Scratch
+
+Clone Day 3 repo. Day 4 adds:
+
+```
+src/atlas_copilot/
+└── api.py                # NEW — FastAPI app: /health, /ingest, /documents
+Dockerfile                # NEW — container image recipe
+.dockerignore             # NEW — excludes .venv, tests, docs, .git from image
+tests/
+└── test_api.py           # NEW — TestClient tests
+```
+
+`api.py` contains: `IngestRequest`/`IngestResponse`/`DocumentSummary` pydantic models, `app = FastAPI()`, `_ingest_semaphore = asyncio.Semaphore(5)`, and the three endpoints (§5).
+
+### C. Step-by-Step Development Instructions
+
+1. Terminal at project root (`git clone <url> && cd atlas_copilot-project`).
+2. `uv add fastapi uvicorn`.
+3. Create `src/atlas_copilot/api.py` (§5 code).
+4. Create `tests/test_api.py` with `TestClient` tests.
+5. Create `Dockerfile` + `.dockerignore` (§5.4).
+6. `uv sync`.
+7. `uv run ruff check . && uv run ruff format .` → clean.
+8. `uv run mypy` → clean.
+9. `uv run pytest` → all pass, coverage ≥ 80%.
+10. `uv run uvicorn atlas_copilot.api:app --reload` → open `http://localhost:8000/docs`.
+11. `curl http://localhost:8000/health` → `{"status":"ok"}`.
+12. `docker build -t atlas-copilot .` then `docker run -p 8000:8000 atlas-copilot` → `curl localhost:8000/health`.
+13. `git add -A && git commit -m "Day 4: async API + Docker" && git push`.
+
+### D. IDE and Terminal Instructions
+
+**Terminal:** `uv`/`git`/`docker`/`curl` commands from project root. `curl` exists on Win 10+ (PowerShell: `curl.exe` or `Invoke-RestMethod`).
+
+**VS Code/Windsurf:** Python interpreter = `.venv` python (as Day 2). For Docker, install the **Docker** extension to view containers/images in the sidebar.
+
+**File types:** `api.py` = FastAPI routes; `Dockerfile` = image recipe (no extension); `.dockerignore` = build exclusions.
+
+### E. Dependencies and Version Management
+
+- **New deps**: `fastapi`, `uvicorn` (runtime); `httpx` already present (TestClient uses it) — via `uv add`, locked in `uv.lock`.
+- **Docker base image**: `python:3.12-slim` — pinned major.minor; `uv` binary copied from `ghcr.io/astral-sh/uv:latest`.
+- **Production deps only in image**: `uv sync --frozen --no-dev` — pytest/ruff/mypy excluded.
+- **Env vars**: same `ATLAS_*` settings; pass to container via `docker run -e ATLAS_REST_API_KEY=...` or `--env-file .env`.
+
+### F. Testing and Verification
+
+```powershell
+uv run pytest                    # API tests via TestClient — no server needed
+uv run uvicorn atlas_copilot.api:app --reload   # manual: http://localhost:8000/docs
+curl http://localhost:8000/health               # {"status":"ok"}
+docker build -t atlas-copilot .                 # builds image
+docker run -p 8000:8000 atlas-copilot           # runs container
+curl http://localhost:8000/health               # {"status":"ok"} from container
+```
+
+**Debug failures:**
+
+- `Address already in use` → another process on 8000; use `--port 8001`.
+- `/docs` 404 → app not running or wrong module path (`atlas_copilot.api:app`).
+- Docker build slow first time → normal (pulls base image); subsequent builds cached.
+- Container starts but `/health` fails → check `EXPOSE`/port mapping `-p 8000:8000`.
+- `ModuleNotFoundError` in container → `uv sync --frozen` needs `uv.lock` + `pyproject.toml` copied before `src/` (layer order in Dockerfile).
+
+### G. Machine-to-Machine Migration
+
+Clone → `uv sync` → `uv run pytest` (API tests run without Docker). For container testing, install Docker Desktop/Engine on the new machine, then `docker build` + `docker run`. The `Dockerfile` + `uv.lock` guarantee identical images anywhere.
+
+### H. Git and Project Management
+
+```powershell
+git add -A
+git commit -m "Day 4: async FastAPI service + Dockerfile"
+git push
+```
+
+Commit `Dockerfile`, `.dockerignore`, `api.py`, `test_api.py`, updated `pyproject.toml`/`uv.lock`. `.dockerignore` excludes `.venv`, `tests`, `docs`, `.git`, `learning-guides` from the image context.
+
+### I. Final Reproducibility Checklist
+
+- [ ] uv, Git, Docker installed from scratch on the new machine.
+- [ ] `docker run hello-world` succeeds (engine working).
+- [ ] `uv sync` installs fastapi + uvicorn.
+- [ ] `api.py` + `Dockerfile` + `.dockerignore` created per §B.
+- [ ] `uv run uvicorn atlas_copilot.api:app` serves `/health` = `{"status":"ok"}`.
+- [ ] `docker build` + `docker run -p 8000:8000` → `/health` works from container.
+- [ ] `uv run pytest` → TestClient tests pass, coverage ≥ 80%.
+- [ ] No `.venv`/caches/`.env` in image or repo.
+- [ ] Another beginner can recreate the service from §5 code + Dockerfile.

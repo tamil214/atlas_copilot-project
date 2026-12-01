@@ -581,3 +581,119 @@ A: If `TicketStatus` is an enum, `TicketStatus("bogus")` fails at construction �
 ---
 
 *Next: [Day 3 — The Ingestion Pipeline](day-03-ingestion-pipeline.md) — loading Markdown, CSV, and REST sources into one clean corpus.*
+
+---
+
+## 15. Machine-Independent Development & Reproducibility
+
+> Goal: recreate Day 2 on any fresh machine. Day 2 adds `pydantic`, `mypy`, `pytest-cov` on top of the Day 1 base — all installed via `uv`, so the same `uv sync` flow works everywhere.
+
+### A. Environment Setup from Scratch
+
+**Required software** (same base as Day 1 + nothing extra — deps come via uv):
+
+| Tool | Version | Install |
+|---|---|---|
+| uv | latest | https://docs.astral.sh/uv/getting-started/installation/ |
+| Git | 2.x | https://git-scm.com/downloads |
+| Python 3.12 | auto-provisioned by uv | not needed manually |
+
+**OS support:** Windows 10/11, macOS 12+, Linux (Ubuntu/Debian/Fedora).
+
+**Install uv:** Windows `powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"`; mac/Linux `curl -LsSf https://astral.sh/uv/install.sh | sh`.
+
+**PATH:** Windows adds `C:\Users\<you>\.local\bin`; mac/Linux adds `~/.local/bin`. Restart terminal if `uv` isn't found.
+
+**Verify:** `uv --version`, `git --version`. Python is fetched automatically by `uv sync` — do NOT install Python manually unless you want to.
+
+**Troubleshooting:** `uv: command not found` → restart terminal / fix PATH. `git clone` auth fails → sign in via Git Credential Manager popup.
+
+### B. Project Creation from Scratch
+
+Start from the Day 1 scaffold (or clone the repo). Day 2 adds:
+
+```
+src/atlas_copilot/
+├── errors.py              # NEW — error hierarchy
+└── models/                # NEW package (replaces models.py)
+    ├── __init__.py        # re-exports
+    ├── ticket.py          # Ticket, TicketStatus, TicketPriority
+    ├── document.py        # Document
+    ├── answer.py          # Answer
+    └── agent_run.py       # AgentRun, AgentRunStatus
+tests/
+└── test_models.py         # NEW — ~16 tests
+```
+
+Delete `src/atlas_copilot/models.py` (the Day 1 placeholder) before creating `models/` — a file and folder can't share the name.
+
+**File responsibilities:** `errors.py` = exception hierarchy; each `models/*.py` = one domain model; `models/__init__.py` = clean re-exports; `test_models.py` = valid+invalid case tests.
+
+### C. Step-by-Step Development Instructions
+
+1. Open terminal at project root (clone repo first if new machine: `git clone <url> && cd atlas_copilot-project`).
+2. `uv add pydantic` — adds runtime dep.
+3. `uv add --dev mypy pytest-cov` — adds dev deps.
+4. Delete `src/atlas_copilot/models.py`; create `src/atlas_copilot/models/` folder.
+5. Create `errors.py`, `models/__init__.py`, `models/ticket.py`, `models/document.py`, `models/answer.py`, `models/agent_run.py` — contents in §5.
+6. Create `tests/test_models.py` — contents in §5/§6.
+7. Add `[tool.mypy]` and coverage `addopts` to `pyproject.toml` (§5.4–5.5).
+8. `uv sync` — installs new deps.
+9. `uv run ruff check . && uv run ruff format .` → clean.
+10. `uv run mypy` → `Success: no issues found`.
+11. `uv run pytest` → all pass, coverage ≥ 80%.
+12. `git add -A && git commit -m "Day 2: domain models" && git push`.
+
+### D. IDE and Terminal Instructions
+
+**Terminal:** all `uv`/`git` commands run from project root in PowerShell/Terminal.
+
+**VS Code/Windsurf:** interpreter = `.venv/Scripts/python.exe` (Win) or `.venv/bin/python` (mac/Linux) — set via `Python: Select Interpreter` or committed `.vscode/settings.json`. mypy errors appear inline if the **mypy** extension is installed; pytest tests appear in the Testing panel.
+
+**File types:** `.py` = code; `pyproject.toml` = config; test files = `test_*.py`.
+
+### E. Dependencies and Version Management
+
+- **New deps Day 2**: `pydantic` (runtime), `mypy` + `pytest-cov` (dev) — all via `uv add`, recorded in `pyproject.toml` + `uv.lock`.
+- **Install from scratch**: `uv sync` — no global installs.
+- **Versions**: Python 3.12 (`.python-version`); mypy strict mode configured in `pyproject.toml`.
+- **Never** `pip install` globally — always `uv add` inside the project.
+
+### F. Testing and Verification
+
+```powershell
+uv run pytest          # expect: 18+ passed, coverage ≥ 80%
+uv run mypy            # expect: Success: no issues found
+uv run ruff check .    # expect: All checks passed!
+```
+
+**Debug failures:**
+
+- `pydantic.ValidationError` in tests → check field constraints (`min_length`, enums).
+- mypy `no-untyped-def` → add `-> None` / type annotations to test functions.
+- Coverage < 80% → run `uv run pytest --cov-report=term-missing` to see uncovered lines.
+- `ModuleNotFoundError: atlas_copilot.models` → old `models.py` still exists alongside `models/` — delete the `.py` file.
+
+### G. Machine-to-Machine Migration
+
+Same as Day 1 — clone repo, `uv sync` (installs pydantic/mypy/pytest-cov automatically from `uv.lock`), run gates. No extra steps; all deps are declared.
+
+### H. Git and Project Management
+
+```powershell
+git add -A
+git commit -m "Day 2: typed domain models, error hierarchy, mypy, coverage gate"
+git push
+```
+
+Ensure `uv.lock` is committed (it changed when deps were added). `.gitignore` already covers `.venv`, caches, `.mypy_cache`, `.coverage`.
+
+### I. Final Reproducibility Checklist
+
+- [ ] uv + Git installed from scratch on the new machine.
+- [ ] `git clone` + `uv sync` reproduces the full environment (pydantic, mypy, pytest-cov included).
+- [ ] `models/` package and `errors.py` created per §B structure.
+- [ ] `uv run mypy` passes strict; `uv run pytest` passes with ≥80% coverage.
+- [ ] No `.venv`/caches/`.env` transferred — all regenerated locally.
+- [ ] Another beginner can recreate models + tests from §5/§6 code alone.
+- [ ] Commit includes updated `pyproject.toml` + `uv.lock`.

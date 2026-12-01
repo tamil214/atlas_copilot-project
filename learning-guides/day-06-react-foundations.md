@@ -708,3 +708,180 @@ A: Probably inline styles or hardcoded classes overriding the component. Fix: us
 ---
 
 *Next: Day 7+ — wiring the UI to the Day 4/5 API, adding interaction, and connecting components to real data.*
+
+---
+
+## 15. Machine-Independent Development & Reproducibility
+
+> Goal: recreate Day 6 on any fresh machine. Day 6 switches toolchains — **Node.js + npm** instead of Python/uv. The web client lives in `web/` inside the same repo.
+
+### A. Environment Setup from Scratch
+
+| Tool | Version | Install |
+|---|---|---|
+| Node.js | 20 LTS or 22 LTS | https://nodejs.org/ (download installer) |
+| npm | bundled with Node | comes with Node.js |
+| Git | 2.x | https://git-scm.com/downloads |
+| uv + Python 3.12 | for the back end (Days 1–5) | https://docs.astral.sh/uv/ |
+
+**OS:** Windows/macOS/Linux — Node.js installer works on all three.
+
+**Install Node.js:** download the **LTS** installer from nodejs.org → run it → accept defaults (adds to PATH automatically). Verify `node --version` (v20+/v22+) and `npm --version` (v10+).
+
+**PATH:** Windows installer adds Node to PATH; if `node: command not found`, restart terminal. macOS alternative: `brew install node`. Linux: `curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash - && sudo apt install nodejs`.
+
+**Verify:**
+
+```powershell
+node --version    # v20.x or v22.x
+npm --version     # 10.x+
+npm create vite@latest --help   # confirms npm works
+```
+
+**Troubleshooting:**
+
+- `node: command not found` → restart terminal; check PATH includes Node install dir.
+- `npm ERR! code EACCES` on Linux/macOS → don't use `sudo npm install`; fix npm prefix or use nvm.
+- Version mismatch → use **nvm** (https://github.com/nvm-sh/nvm) to manage Node versions per project.
+- Vite scaffold fails → ensure Node ≥ 18; upgrade if needed.
+
+### B. Project Creation from Scratch
+
+The web client is a **separate npm project** inside the repo:
+
+```powershell
+cd atlas_copilot-project          # repo root (clone first if new machine)
+npm create vite@latest web -- --template react-ts
+cd web
+npm install
+npm install -D tailwindcss postcss autoprefixer
+npx tailwindcss init -p
+```
+
+**Structure:**
+
+```
+atlas_copilot-project/
+├── src/atlas_copilot/     # Python back end (Days 1–5)
+├── tests/                 # pytest tests
+├── web/                   # NEW — React front end (Day 6)
+│   ├── package.json       # npm deps + scripts
+│   ├── package-lock.json  # generated — commit it
+│   ├── vite.config.ts
+│   ├── tailwind.config.ts
+│   ├── tsconfig.json
+│   ├── index.html
+│   └── src/
+│       ├── main.tsx
+│       ├── App.tsx
+│       ├── index.css      # @tailwind directives
+│       └── components/    # Button, Badge, Card, ...
+└── pyproject.toml         # Python back end (unchanged)
+```
+
+`package.json` = npm equivalent of `pyproject.toml`; `package-lock.json` = equivalent of `uv.lock` — **commit both** for reproducibility.
+
+### C. Step-by-Step Development Instructions
+
+1. Terminal at repo root (`git clone <url> && cd atlas_copilot-project`).
+2. `npm create vite@latest web -- --template react-ts` → creates `web/`.
+3. `cd web && npm install` → installs base deps.
+4. `npm install -D tailwindcss postcss autoprefixer` → Tailwind dev deps.
+5. `npx tailwindcss init -p` → creates `tailwind.config.ts` + `postcss.config.js`.
+6. Edit `tailwind.config.ts` — add design tokens (colors, radius) per §5.8.
+7. Add `@tailwind base; @tailwind components; @tailwind utilities;` to `src/index.css`.
+8. Create `src/components/` files: `Button.tsx`, `Badge.tsx`, `Card.tsx`, `MessageBubble.tsx`, `Skeleton.tsx`, `Toast.tsx`, `Modal.tsx`, `EmptyState.tsx` (§5 code).
+9. Update `src/App.tsx` — layout shell composing the components (§5.9).
+10. `npm install -D vitest @testing-library/react @testing-library/jest-dom jsdom` → test deps.
+11. Write `src/components/__tests__/Button.test.tsx` etc.
+12. `npm run dev` → open `http://localhost:5173`.
+13. `npm run build` → verify production build succeeds.
+14. `npm test` → component tests pass.
+15. `git add -A && git commit -m "Day 6: React client scaffold" && git push` (from repo root — `web/` is inside the repo).
+
+### D. IDE and Terminal Instructions
+
+**Terminal:** `npm`/`npx`/`git` commands. Note: `npm` commands run inside `web/`; `uv`/`pytest` commands run at repo root. Two toolchains, two directories.
+
+**VS Code/Windsurf:** open the **repo root** (not just `web/`). Install extensions: **ES7+ React snippets**, **Tailwind CSS IntelliSense**, **Prettier**. The Python interpreter setting (for back end) and npm scripts (for front end) coexist — run `npm run dev` in the integrated terminal with `cd web` first.
+
+**File types:** `.tsx` = React components; `.ts` = TypeScript logic/config; `package.json` = npm manifest; `tailwind.config.ts` = design tokens.
+
+### E. Dependencies and Version Management
+
+- **Dependency file**: `web/package.json` — deps + scripts (`dev`, `build`, `preview`, `test`).
+- **Lockfile**: `web/package-lock.json` — exact resolved versions; **commit it** (like `uv.lock`).
+- **Install from scratch**: `cd web && npm install` — reads `package.json` + `package-lock.json`, recreates `node_modules/`.
+- **Add a dep**: `npm install <pkg>` (runtime) or `npm install -D <pkg>` (dev).
+- **Isolated**: `web/node_modules/` is gitignored — never commit it; regenerated by `npm install`.
+- **Two ecosystems**: Python deps via `uv`/`pyproject.toml` at root; JS deps via `npm`/`package.json` in `web/`. They don't mix.
+
+### F. Testing and Verification
+
+```powershell
+cd web
+npm run dev        # dev server → http://localhost:5173
+npm run build      # production build → dist/
+npm test           # vitest component tests
+npm run preview    # preview production build
+```
+
+**Verify components render:** open `http://localhost:5173` — you should see the layout shell with `EmptyState` ("No conversations yet") and a `Button`.
+
+**Debug failures:**
+
+- `npm: command not found` → Node not installed/PATH; reinstall or restart terminal.
+- `Module not found` → run `npm install` in `web/`; check import paths (`./components/Button`).
+- Tailwind classes not applying → check `tailwind.config.ts` `content` includes `./src/**/*.{ts,tsx}` and `index.css` has `@tailwind` directives.
+- TypeScript errors in build → check prop types; `npm run build` runs `tsc` first.
+- Tests fail → ensure `vitest` config/setup imports `@testing-library/jest-dom`.
+
+### G. Machine-to-Machine Migration
+
+Clone repo → two environments to rebuild:
+
+```powershell
+# Back end (repo root)
+uv sync
+uv run pytest
+
+# Front end (web/)
+cd web
+npm install
+npm run dev
+```
+
+**Transfer:** everything in git — `web/package.json`, `package-lock.json`, `src/`, configs. **Do NOT transfer:** `web/node_modules/` (gitignored, huge, machine-specific), `web/dist/` (build output), `.venv/`, caches.
+
+### H. Git and Project Management
+
+`.gitignore` must include (add if missing):
+
+```gitignore
+# Node / front end
+node_modules/
+web/dist/
+web/.vite/
+*.local
+```
+
+```powershell
+git add -A
+git commit -m "Day 6: React client scaffold"
+git push
+```
+
+Commit `web/package.json`, `web/package-lock.json`, `web/src/`, `web/*.config.*`, `web/index.html`, `web/tailwind.config.ts`, `web/tsconfig.json`. Verify `node_modules/` NOT staged.
+
+### I. Final Reproducibility Checklist
+
+- [ ] Node.js LTS + npm installed from scratch (`node --version`, `npm --version` work).
+- [ ] `npm create vite` scaffold works on the new machine.
+- [ ] `web/package.json` + `package-lock.json` committed; `npm install` recreates `node_modules/`.
+- [ ] Tailwind tokens configured; components use token classes.
+- [ ] `npm run dev` serves the app at `localhost:5173`.
+- [ ] `npm run build` completes without TypeScript errors.
+- [ ] Component tests pass (`npm test`).
+- [ ] `node_modules/`/`dist/` gitignored — not transferred.
+- [ ] Python back end still works (`uv run pytest` at repo root).
+- [ ] Another beginner can recreate the client from §5 code + scaffold commands.

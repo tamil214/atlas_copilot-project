@@ -677,3 +677,124 @@ A: `reader` yields lists (positional access); `DictReader` yields dicts keyed by
 ---
 
 *Next: [Day 4 — The Async API Service](day-04-async-api.md) — wrapping the pipeline in FastAPI with Docker.*
+
+---
+
+## 15. Machine-Independent Development & Reproducibility
+
+> Goal: recreate Day 3 on any fresh machine. Day 3 adds `httpx` + `pydantic-settings` via uv; tests use `httpx.MockTransport` so no real API key or network is needed.
+
+### A. Environment Setup from Scratch
+
+| Tool | Version | Install |
+|---|---|---|
+| uv | latest | https://docs.astral.sh/uv/getting-started/installation/ |
+| Git | 2.x | https://git-scm.com/downloads |
+| Python 3.12 | auto via uv | — |
+
+**OS:** Windows/macOS/Linux — same uv install commands as Day 1.
+
+**Verify:** `uv --version`, `git --version`.
+
+**Day 3 specific:** no extra tools needed. The REST loader is tested with `httpx.MockTransport` — you do NOT need a real API key or network access to run tests. For real REST calls you'd set `ATLAS_REST_BASE_URL` + `ATLAS_REST_API_KEY` env vars (see §E).
+
+**Troubleshooting:** `uv: command not found` → PATH/restart. Tests hitting real network → you're not using `MockTransport`; check `tests/test_ingest.py` passes `client=mock_client(handler)`.
+
+### B. Project Creation from Scratch
+
+Clone the Day 2 repo (or continue locally). Day 3 adds:
+
+```
+src/atlas_copilot/
+├── ingest/                 # NEW package
+│   ├── __init__.py         # exports Settings, run_pipeline, check_corpus, Corpus
+│   ├── types.py            # SourceResult[T] generic
+│   ├── settings.py         # pydantic-settings env config
+│   ├── markdown.py         # load_markdown_dir()
+│   ├── csv_source.py       # load_tickets_csv()
+│   ├── rest.py             # load_tickets_rest() + retries
+│   ├── pipeline.py         # run_pipeline() orchestrator
+│   └── quality.py          # check_corpus()
+└── models/
+    └── corpus.py           # NEW — Corpus model
+    └── __init__.py         # updated to export Corpus
+tests/
+└── test_ingest.py          # NEW — ~19 tests
+```
+
+Delete `src/atlas_copilot/ingestion.py` (Day 1 placeholder) — superseded by `ingest/`.
+
+### C. Step-by-Step Development Instructions
+
+1. Terminal at project root (`git clone <url> && cd atlas_copilot-project` if new machine).
+2. `uv add httpx pydantic-settings`.
+3. Create `src/atlas_copilot/ingest/` folder + 8 files (contents in §5).
+4. Create `src/atlas_copilot/models/corpus.py`; update `models/__init__.py` to export `Corpus`.
+5. Delete `src/atlas_copilot/ingestion.py`.
+6. Create `tests/test_ingest.py` (§5/§6).
+7. `uv sync`.
+8. `uv run ruff check . && uv run ruff format .` → clean.
+9. `uv run mypy` → clean.
+10. `uv run pytest` → all pass, coverage ≥ 80%.
+11. `git add -A && git commit -m "Day 3: ingestion pipeline" && git push`.
+
+### D. IDE and Terminal Instructions
+
+**Terminal:** `uv`/`git` commands from project root.
+
+**VS Code/Windsurf:** same interpreter setup as Day 2. For REST testing, no server needed — `MockTransport` fakes HTTP inside pytest.
+
+**File types:** `.py` loaders; `settings.py` reads env vars; test fixtures `tmp_path` create temp dirs/files automatically.
+
+### E. Dependencies and Version Management
+
+- **New deps**: `httpx` (HTTP client), `pydantic-settings` (env config) — via `uv add`, locked in `uv.lock`.
+- **Env vars** (never commit secrets): `ATLAS_REST_BASE_URL`, `ATLAS_REST_API_KEY`, `ATLAS_REST_TIMEOUT_SECONDS`, `ATLAS_REST_MAX_RETRIES`, `ATLAS_REST_BACKOFF_BASE_SECONDS`, `ATLAS_REST_PAGE_SIZE`.
+- **Local `.env` file**: create `.env` in project root (gitignored) with `ATLAS_REST_API_KEY=...` for real runs; `Settings` auto-loads it.
+- **Windows env var (session)**: `$env:ATLAS_REST_BASE_URL="https://api.example.com"`; persistent: System Properties → Environment Variables. mac/Linux: `export ATLAS_REST_BASE_URL=...` in `~/.zshrc`.
+
+### F. Testing and Verification
+
+```powershell
+uv run pytest          # expect: 37 passed, coverage ≥ 80%
+uv run mypy            # clean
+uv run ruff check .    # clean
+```
+
+**Verify a real load (optional, needs API):**
+
+```powershell
+$env:ATLAS_REST_BASE_URL="https://your-api.example.com"
+uv run python -c "from atlas_copilot.ingest import Settings, run_pipeline; r=run_pipeline(Settings(), markdown_dir='kb', csv_path='tickets.csv'); print(r.loaded, r.skipped)"
+```
+
+**Debug failures:**
+
+- `ModuleNotFoundError: atlas_copilot.ingest` → `uv sync` after creating package; check `ingest/__init__.py` exists.
+- REST tests slow → `rest_backoff_base_seconds=0.0` in `make_settings` (already set in tests).
+- `missing columns` error → CSV header must include `id,title,requester`.
+- Real API 401 → check `ATLAS_REST_API_KEY` env var is set.
+
+### G. Machine-to-Machine Migration
+
+Clone → `uv sync` → `uv run pytest`. All deps in `uv.lock`. `.env` is NOT transferred (gitignored) — recreate it on the new machine with your API key if doing real REST calls; tests don't need it.
+
+### H. Git and Project Management
+
+```powershell
+git add -A
+git commit -m "Day 3: ingestion pipeline"
+git push
+```
+
+Verify `.env` is NOT staged (`git status` should not list it). `uv.lock` updated — commit it.
+
+### I. Final Reproducibility Checklist
+
+- [ ] uv + Git installed; `uv sync` installs httpx + pydantic-settings.
+- [ ] `ingest/` package + `models/corpus.py` created per §B.
+- [ ] `ingestion.py` placeholder deleted.
+- [ ] `uv run pytest` → all pass ≥80% coverage; `uv run mypy` clean.
+- [ ] `.env` gitignored; secrets via `ATLAS_*` env vars only.
+- [ ] Tests run offline via `MockTransport` — no API key needed.
+- [ ] Another beginner can recreate loaders + tests from §5 code.

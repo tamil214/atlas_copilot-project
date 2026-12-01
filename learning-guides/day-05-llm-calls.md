@@ -536,3 +536,121 @@ A: Provider abstraction + `FakeProvider` returning canned outputs. Test valid, m
 ---
 
 *Next: [Day 6 — React Foundations](day-06-react-foundations.md) — typed, composable components for the Atlas Copilot web client.*
+
+---
+
+## 15. Machine-Independent Development & Reproducibility
+
+> Goal: recreate Day 5 on any fresh machine. Day 5 adds an LLM provider SDK (`openai` or `anthropic`) via uv. **Tests never call the real API** — `FakeProvider` makes everything deterministic and free.
+
+### A. Environment Setup from Scratch
+
+| Tool | Version | Install |
+|---|---|---|
+| uv | latest | https://docs.astral.sh/uv/getting-started/installation/ |
+| Git | 2.x | https://git-scm.com/downloads |
+| Python 3.12 | auto via uv | — |
+
+**OS:** Windows/macOS/Linux — same uv install as Day 1.
+
+**Verify:** `uv --version`, `git --version`.
+
+**Day 5 specific — API key:** you need an LLM provider key ONLY for real calls. Get one from https://platform.openai.com/api-keys (or Anthropic console). Store it as `ATLAS_LLM_API_KEY` env var or in gitignored `.env` — NEVER commit it. Tests use `FakeProvider` and need no key.
+
+**Troubleshooting:** `401 Unauthorized` from provider → key missing/wrong; check `ATLAS_LLM_API_KEY`. Tests hitting real API → you're not injecting `FakeProvider`; check `tests/test_llm.py` constructs the client with a fake.
+
+### B. Project Creation from Scratch
+
+Clone Day 4 repo. Day 5 adds:
+
+```
+src/atlas_copilot/
+├── llm/                   # NEW package
+│   ├── __init__.py
+│   ├── provider.py        # LLMProvider Protocol + OpenAIProvider
+│   ├── schemas.py         # TicketSummary pydantic schema
+│   └── client.py          # retry/cost-cap/telemetry wrapper
+└── api.py                 # updated — POST /summarize endpoint
+tests/
+└── test_llm.py            # NEW — FakeProvider tests
+```
+
+`Settings` gains `llm_api_key: SecretStr`, `llm_model`, `llm_max_cost_usd`, `llm_timeout_seconds`, `llm_max_retries` fields (env prefix `ATLAS_`).
+
+### C. Step-by-Step Development Instructions
+
+1. Terminal at project root (`git clone <url> && cd atlas_copilot-project`).
+2. `uv add openai` (or `uv add anthropic`).
+3. Add LLM fields to `Settings` in `ingest/settings.py` (or a new `llm/settings.py`).
+4. Create `src/atlas_copilot/llm/` package — `provider.py`, `schemas.py`, `client.py` (§5 code).
+5. Add `POST /summarize` to `api.py`.
+6. Create `tests/test_llm.py` with `FakeProvider` (§6).
+7. `uv sync`.
+8. `uv run ruff check . && uv run ruff format .` → clean.
+9. `uv run mypy` → clean.
+10. `uv run pytest` → all pass, coverage ≥ 80% (no real API calls).
+11. Optional real test: `$env:ATLAS_LLM_API_KEY="sk-..."` then `uv run uvicorn atlas_copilot.api:app` → POST `/summarize`.
+12. `git add -A && git commit -m "Day 5: reliable LLM calls" && git push`.
+
+### D. IDE and Terminal Instructions
+
+**Terminal:** `uv`/`git` from project root. Set env var per-session: Windows `$env:ATLAS_LLM_API_KEY="sk-..."`; mac/Linux `export ATLAS_LLM_API_KEY="sk-..."`.
+
+**VS Code/Windsurf:** Python interpreter = `.venv` python. `.env` file auto-loaded by `pydantic-settings` — create it in project root (gitignored) with `ATLAS_LLM_API_KEY=sk-...`.
+
+**File types:** `llm/*.py` = provider/schemas/client; `test_llm.py` = fake-provider tests.
+
+### E. Dependencies and Version Management
+
+- **New deps**: `openai` (or `anthropic`) — via `uv add`, locked in `uv.lock`.
+- **Secrets**: `ATLAS_LLM_API_KEY` via env var or `.env` (gitignored). `Settings` uses `SecretStr` — never logged.
+- **Cost control**: `ATLAS_LLM_MAX_COST_USD`, `ATLAS_LLM_MAX_RETRIES`, `ATLAS_LLM_TIMEOUT_SECONDS` env vars.
+- **Never commit** `.env` or API keys — `.gitignore` covers `.env`.
+
+### F. Testing and Verification
+
+```powershell
+uv run pytest          # FakeProvider tests — all pass, no API key needed
+uv run mypy            # clean
+uv run ruff check .    # clean
+```
+
+**Verify real call (optional):**
+
+```powershell
+$env:ATLAS_LLM_API_KEY="sk-your-key"
+uv run uvicorn atlas_copilot.api:app --reload
+curl -X POST http://localhost:8000/summarize -H "Content-Type: application/json" -d '{"ticket_id":"T-1"}'
+```
+
+**Debug failures:**
+
+- Tests call real API → inject `FakeProvider`; check constructor wiring.
+- `ValidationError` on severity → model returned invalid enum; check prompt/schema.
+- `401` → bad/missing `ATLAS_LLM_API_KEY`.
+- Cost cap triggered → lower `ATLAS_LLM_MAX_COST_USD` or check token usage telemetry.
+- Timeout → increase `ATLAS_LLM_TIMEOUT_SECONDS` or check provider status.
+
+### G. Machine-to-Machine Migration
+
+Clone → `uv sync` → `uv run pytest` (works with zero API key). For real LLM calls on the new machine, set `ATLAS_LLM_API_KEY` env var or recreate `.env` — the key is NOT in the repo (by design).
+
+### H. Git and Project Management
+
+```powershell
+git add -A
+git commit -m "Day 5: reliable LLM calls"
+git push
+```
+
+Verify `.env` NOT staged. Commit `llm/` package, `test_llm.py`, updated `api.py`, `settings.py`, `pyproject.toml`, `uv.lock`.
+
+### I. Final Reproducibility Checklist
+
+- [ ] uv + Git installed; `uv sync` installs openai/anthropic SDK.
+- [ ] `llm/` package + `test_llm.py` created per §B.
+- [ ] `FakeProvider` used in all tests — zero real API calls, zero cost.
+- [ ] `ATLAS_LLM_API_KEY` via env/`.env` only — never committed.
+- [ ] `uv run pytest` → all pass ≥80% coverage; `uv run mypy` clean.
+- [ ] `/summarize` returns schema-validated output; retries/cost-cap/telemetry work.
+- [ ] Another beginner can recreate the client from §5 code + FakeProvider pattern.

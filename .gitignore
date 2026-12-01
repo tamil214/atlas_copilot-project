@@ -227,3 +227,9 @@ docs/
 
 # Pytest temp dirs
 pytest-cache-files-*/
+
+# Node.js / front end (web/)
+node_modules/
+web/dist/
+web/.vite/
+*.local
