@@ -28,3 +28,23 @@ class InvalidStateTransitionError(AtlasError):
 
 class AtlasInternalError(AtlasError):
     """Fatal: an unexpected internal failure."""
+
+
+class LLMError(AtlasError):
+    """Base class for LLM call failures."""
+
+
+class LLMProviderError(LLMError):
+    """The model provider call failed or returned an unusable response."""
+
+
+class LLMTimeoutError(LLMError):
+    """The model provider call exceeded the configured timeout."""
+
+
+class LLMInvalidOutputError(LLMError):
+    """The model output failed schema validation after all retries."""
+
+
+class LLMCostCapExceededError(LLMError):
+    """A model call exceeded the configured per-call cost cap."""

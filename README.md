@@ -5,8 +5,8 @@ tickets and documents, answers questions with citations, and — in later
 iterations — acts through a team of agents behind a React front end.
 
 This repository is built day by day across the Python to Agentic AI program.
-Day 1 establishes the foundations: a reproducible, lint-clean Python project
-with a working command-line entrypoint.
+Day 1 established the foundations; Day 5 adds reliable, schema-validated LLM
+calls to the Atlas Copilot API.
 
 ## Prerequisites
 
@@ -54,10 +54,11 @@ uv run pytest
 ```
 src/atlas_copilot/
 ├── cli.py        # `atlas` command-line entrypoint
-├── errors.py     # custom error hierarchy (ValidationError, NotFoundError, ...)
+├── errors.py     # custom error hierarchy (ValidationError, LLMError, ...)
 ├── models/       # typed domain models: Ticket, Document, Answer, AgentRun
 ├── ingest/       # ingestion pipeline: markdown/csv/rest loaders, quality checks
-├── api.py        # async FastAPI service: /health, /ingest, /documents
+├── llm/          # provider-abstracted LLM calls, schemas, retries, telemetry
+├── api.py        # async FastAPI service: /health, /ingest, /documents, /summarize
 └── agents.py     # agent orchestration — TBD
 ```
 
@@ -83,11 +84,13 @@ print(report.loaded, report.skipped, report.quality_issues)
 
 ## API
 
-`atlas_copilot.api` is an async FastAPI service (Day 4):
+`atlas_copilot.api` is an async FastAPI service:
 
 - `GET /health` — liveness probe
 - `POST /ingest` — run the pipeline (`{"markdown_dir": ..., "csv_path": ..., "include_rest": bool}`)
 - `GET /documents` — list documents from the latest corpus
+- `POST /summarize` — summarize a ticket via the LLM (`{"ticket_id": "T-1"}`)
+- `GET /telemetry` — recorded LLM token/cost telemetry
 
 Concurrency is bounded by an `asyncio.Semaphore(5)`; the sync pipeline runs via `asyncio.to_thread`.
 
@@ -102,6 +105,29 @@ docker build -t atlas-copilot .
 docker run -p 8000:8000 atlas-copilot
 ```
 
+## LLM Summaries
+
+`POST /summarize` looks up a ticket in the most recent corpus and returns a
+schema-validated `TicketSummary` (`severity`, `category`, `entities`,
+`summary`). The LLM layer is provider-abstracted and uses an
+OpenAI-compatible `/chat/completions` endpoint.
+
+Configure it with `ATLAS_*` environment variables (or a gitignored `.env`):
+
+```powershell
+$env:ATLAS_LLM_API_KEY="sk-..."          # optional for local OpenAI-compatible servers
+$env:ATLAS_LLM_BASE_URL="https://api.openai.com/v1"  # optional; defaults to OpenAI
+$env:ATLAS_LLM_MODEL="gpt-4o-mini"
+$env:ATLAS_LLM_TIMEOUT_SECONDS="30"
+$env:ATLAS_LLM_MAX_RETRIES="2"
+$env:ATLAS_LLM_MAX_COST_USD="0.01"
+$env:ATLAS_LLM_TELEMETRY_PATH="telemetry.jsonl"      # optional JSONL persistence
+```
+
+Every call records prompt/completion tokens, estimated cost, latency,
+attempts, and success/failure. Tests use a deterministic `FakeProvider`, so
+`uv run pytest` never calls a real model API.
+
 The layout above is a placeholder that will grow as features are added over
 the coming days. Each module has an obvious home for the code it will hold.
 
@@ -113,3 +139,4 @@ the coming days. Each module has an obvious home for the code it will hold.
 | 2   | Typed domain models, error hierarchy, mypy + 80% coverage gate |
 | 3   | Ingestion pipeline: md/csv/rest loaders, retries, quality checks |
 | 4   | Async FastAPI service (/health, /ingest, /documents) + Dockerfile |
+| 5   | Reliable LLM calls: /summarize, schema validation, retries, cost cap, telemetry |

@@ -5,6 +5,8 @@ All settings come from environment variables prefixed with ``ATLAS_``
 ``SecretStr`` so they never leak into logs or reprs.
 """
 
+from typing import Literal
+
 from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -26,3 +28,16 @@ class Settings(BaseSettings):
     rest_max_retries: int = Field(default=3, ge=0)
     rest_backoff_base_seconds: float = Field(default=0.5, ge=0)
     rest_page_size: int = Field(default=100, ge=1, le=1000)
+
+    # LLM provider (OpenAI-compatible chat completions)
+    llm_provider: Literal["openai-compatible", "disabled"] = "openai-compatible"
+    llm_base_url: str | None = None
+    llm_api_key: SecretStr | None = None
+    llm_model: str = "gpt-4o-mini"
+    llm_timeout_seconds: float = Field(default=30.0, gt=0)
+    llm_max_retries: int = Field(default=2, ge=0)
+    llm_max_tokens: int = Field(default=500, ge=1)
+    llm_max_cost_usd: float = Field(default=0.01, ge=0)
+    llm_input_cost_per_1k_tokens: float = Field(default=0.00015, ge=0)
+    llm_output_cost_per_1k_tokens: float = Field(default=0.0006, ge=0)
+    llm_telemetry_path: str | None = None
