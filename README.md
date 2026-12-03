@@ -6,12 +6,13 @@ iterations — acts through a team of agents behind a React front end.
 
 This repository is built day by day across the Python to Agentic AI program.
 Day 1 established the foundations; Day 5 adds reliable, schema-validated LLM
-calls to the Atlas Copilot API.
+calls to the Atlas Copilot API; Day 6 adds the React web client.
 
 ## Prerequisites
 
 - [uv](https://docs.astral.sh/uv/) (Python package/project manager)
 - Python 3.12+ (uv will provision it automatically)
+- Node.js 20+ and npm (for the `web/` React client, Day 6+)
 
 ## Setup
 
@@ -60,6 +61,8 @@ src/atlas_copilot/
 ├── llm/          # provider-abstracted LLM calls, schemas, retries, telemetry
 ├── api.py        # async FastAPI service: /health, /ingest, /documents, /summarize
 └── agents.py     # agent orchestration — TBD
+
+web/              # React + TypeScript client (Vite, Tailwind, component library)
 ```
 
 ## Ingestion
@@ -105,6 +108,25 @@ docker build -t atlas-copilot .
 docker run -p 8000:8000 atlas-copilot
 ```
 
+## Web client
+
+`web/` is a Vite + React + TypeScript app with Tailwind CSS design tokens
+(`src/tokens.ts` → `tailwind.config.ts`) and a typed, composable component
+library (`Button`, `Badge`, `Card`, `MessageBubble`, `Skeleton`, `Toast`,
+`Modal`, `EmptyState`) plus a layout shell in `App.tsx`.
+
+```powershell
+cd web
+npm install
+npm run dev      # → http://localhost:5173
+npm test         # vitest component tests
+npm run lint     # oxlint
+npm run build    # tsc + production bundle → dist/
+```
+
+`web/package.json` + `web/package-lock.json` are committed for reproducible
+installs; `node_modules/` and `dist/` are gitignored.
+
 ## LLM Summaries
 
 `POST /summarize` looks up a ticket in the most recent corpus and returns a
@@ -140,3 +162,4 @@ the coming days. Each module has an obvious home for the code it will hold.
 | 3   | Ingestion pipeline: md/csv/rest loaders, retries, quality checks |
 | 4   | Async FastAPI service (/health, /ingest, /documents) + Dockerfile |
 | 5   | Reliable LLM calls: /summarize, schema validation, retries, cost cap, telemetry |
+| 6   | React web client: Vite + TS scaffold, design tokens, component library, tests |
