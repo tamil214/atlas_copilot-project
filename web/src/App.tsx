@@ -1,10 +1,10 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 
 import {
   Badge,
   Button,
   Card,
-  EmptyState,
+  ChatPanel,
   MessageBubble,
   Modal,
   Skeleton,
@@ -14,13 +14,25 @@ import {
 export default function App() {
   const [showModal, setShowModal] = useState(false);
   const [showToast, setShowToast] = useState(false);
+  const [simulateFailure, setSimulateFailure] = useState(false);
+
+  const mockSendMessage = useCallback(
+    async (content: string) => {
+      await new Promise((resolve) => setTimeout(resolve, 800));
+      if (simulateFailure) {
+        throw new Error("Simulated send failure — the message was rolled back.");
+      }
+      return `Atlas (mock reply): "${content}" — backend wiring arrives in a later day.`;
+    },
+    [simulateFailure],
+  );
 
   return (
     <div className="min-h-screen bg-surface-muted flex flex-col">
       <header className="bg-surface border-b border-gray-200 px-6 py-4 flex items-center justify-between">
         <div className="flex items-center gap-3">
           <h1 className="text-xl font-bold text-primary">Atlas Copilot</h1>
-          <Badge variant="info">Day 6</Badge>
+          <Badge variant="info">Day 7</Badge>
         </div>
         <nav className="flex gap-4 text-sm">
           <a href="#tickets" className="text-text hover:text-primary">
@@ -72,11 +84,20 @@ export default function App() {
             </div>
           </Card>
 
-          <EmptyState
-            title="No conversations yet"
-            description="Ask Atlas Copilot anything about your tickets and documents."
-            action={<Button variant="primary">New Chat</Button>}
-          />
+          <div id="chat" className="space-y-2">
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-semibold text-text">Chat</h2>
+              <label className="flex items-center gap-2 text-sm text-gray-600">
+                <input
+                  type="checkbox"
+                  checked={simulateFailure}
+                  onChange={(event) => setSimulateFailure(event.target.checked)}
+                />
+                Simulate send failure
+              </label>
+            </div>
+            <ChatPanel sendMessage={mockSendMessage} title="Atlas Copilot" />
+          </div>
 
           <Button variant="secondary" onClick={() => setShowModal(true)}>
             Open modal
@@ -86,7 +107,7 @@ export default function App() {
 
       <Modal isOpen={showModal} onClose={() => setShowModal(false)} title="About Atlas Copilot">
         <p className="text-sm text-gray-600">
-          Day 6 component library demo — typed, composable, token-driven UI.
+          Day 7 chat panel demo — useChat hook with optimistic send and rollback on failure.
         </p>
       </Modal>
 

@@ -6,7 +6,8 @@ iterations — acts through a team of agents behind a React front end.
 
 This repository is built day by day across the Python to Agentic AI program.
 Day 1 established the foundations; Day 5 adds reliable, schema-validated LLM
-calls to the Atlas Copilot API; Day 6 adds the React web client.
+calls to the Atlas Copilot API; Day 6 adds the React web client; Day 7 adds an
+interactive chat panel driven by a reusable `useChat` hook.
 
 ## Prerequisites
 
@@ -113,7 +114,13 @@ docker run -p 8000:8000 atlas-copilot
 `web/` is a Vite + React + TypeScript app with Tailwind CSS design tokens
 (`src/tokens.ts` → `tailwind.config.ts`) and a typed, composable component
 library (`Button`, `Badge`, `Card`, `MessageBubble`, `Skeleton`, `Toast`,
-`Modal`, `EmptyState`) plus a layout shell in `App.tsx`.
+`Modal`, `EmptyState`, `ChatPanel`) plus a layout shell in `App.tsx`.
+
+Day 7 adds the chat panel: a controlled input with validation, optimistic
+send with rollback on failure, and loading/error states — all extracted into
+the UI-independent `useChat` custom hook (`src/hooks/useChat.ts`). The panel
+takes a `sendMessage` function, so wiring it to the Day 4/5 API later is a
+one-line change.
 
 ```powershell
 cd web
@@ -163,3 +170,4 @@ the coming days. Each module has an obvious home for the code it will hold.
 | 4   | Async FastAPI service (/health, /ingest, /documents) + Dockerfile |
 | 5   | Reliable LLM calls: /summarize, schema validation, retries, cost cap, telemetry |
 | 6   | React web client: Vite + TS scaffold, design tokens, component library, tests |
+| 7   | Chat panel: controlled input, optimistic send + rollback, `useChat` hook, tests |

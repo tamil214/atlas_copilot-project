@@ -4,6 +4,8 @@ export { Button } from "./Button";
 export type { ButtonProps, ButtonSize, ButtonVariant } from "./Button";
 export { Card } from "./Card";
 export type { CardProps } from "./Card";
+export { ChatPanel } from "./ChatPanel";
+export type { ChatPanelProps } from "./ChatPanel";
 export { EmptyState } from "./EmptyState";
 export type { EmptyStateProps } from "./EmptyState";
 export { MessageBubble } from "./MessageBubble";

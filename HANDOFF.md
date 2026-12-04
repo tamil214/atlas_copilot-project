@@ -9,7 +9,7 @@
 - **Program**: Python to Agentic AI — Evolving Project, day-by-day handbook in `docs/` (gitignored, docx files).
 - **Learning guides**: `learning-guides/day-XX-*.md` — committed, updated every day to match implementation, each ends with a full source listing (§16).
 
-## Status — Days 1–6 COMPLETE (all committed + pushed)
+## Status — Days 1–7 COMPLETE (all committed + pushed)
 
 | Day | Milestone | Commit |
 |-----|-----------|--------|
@@ -19,8 +19,9 @@
 | 4 | Async FastAPI: `/health`, `/ingest`, `/documents` + Dockerfile | `864306d` |
 | 5 | Reliable LLM calls: `/summarize`, `/telemetry`, schema validation, retries, cost cap | `baf5715` |
 | 6 | React web client: Vite + TS, design tokens, 8-component library, 22 tests | `2af53c4` |
+| 7 | Chat panel: controlled input, optimistic send + rollback, `useChat` hook, 31 web tests | (this commit) |
 
-Latest commit: `2af53c4` on `main`, working tree clean.
+Latest commit on `main`; working tree clean after each day.
 
 ## Daily workflow (follow every day)
 
@@ -29,7 +30,7 @@ Latest commit: `2af53c4` on `main`, working tree clean.
 3. Update `README.md` + the day's learning guide to match the code (add §16 source listing).
 4. Run gates:
    - Python (repo root): `uv run ruff check . && uv run ruff format --check . && uv run mypy && uv run pytest` (59 tests, ≥80% coverage)
-   - Web (`web/`): `npm run lint && npm test && npm run build` (22 tests)
+   - Web (`web/`): `npm run lint && npm test && npm run build` (31 tests)
 5. Create assignment zip at `D:\Agentic AI Learnings\atlas_copilot\Atlas_Copilot_DayNN.zip` — same layout as Days 1–6: project files + `web/` (exclude `node_modules/`, `dist/`, `.env`, `docs/`, `learning-guides/`).
 6. `git add` only implementation files + README + that day's guide → commit → `git push`.
 
@@ -44,5 +45,5 @@ Latest commit: `2af53c4` on `main`, working tree clean.
 
 ## Next up
 
-- **Day 7**: wire the web UI to the Day 4/5 API (per Day 6 guide closing note) — handbook docx will be in `docs/`.
-- Day 6 guide advanced exercises (optional): `TicketList` fetching `/documents`, `useToast()` hook, dark mode, Storybook.
+- **Day 8**: per the Day 7 handbook's closing direction — likely wiring the chat panel to the real API or the next module topic; handbook docx will be in `docs/`.
+- Day 7 guide exercises (optional): failed-message badge + `retry()`, character counter, multi-conversation `useChat`, typing indicator, localStorage persistence, wire `POST /summarize`.

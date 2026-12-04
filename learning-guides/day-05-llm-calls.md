@@ -219,7 +219,10 @@ class OpenAICompatibleProvider:
         payload = {
             "model": self.model,
             "messages": [
-                {"role": "system", "content": "You are Atlas Copilot. Respond ONLY with valid JSON."},
+                {
+                    "role": "system",
+                    "content": "You are Atlas Copilot. Respond ONLY with valid JSON.",
+                },
                 {"role": "user", "content": prompt},
             ],
             "response_format": {"type": "json_object"},
