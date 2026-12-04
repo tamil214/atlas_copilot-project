@@ -28,6 +28,10 @@ class LLMProvider(Protocol):
         """Return a raw text completion for ``prompt``."""
         ...
 
+    async def complete_chat(self, prompt: str, *, max_tokens: int) -> LLMCompletion:
+        """Return a free-text chat completion (no JSON mode)."""
+        ...
+
 
 class OpenAICompatibleProvider:
     """LLM provider for OpenAI-compatible ``/chat/completions`` APIs."""
@@ -64,6 +68,33 @@ class OpenAICompatibleProvider:
             "response_format": {"type": "json_object"},
             "max_tokens": max_tokens,
             "temperature": 0,
+        }
+        response = await self._client.post("/chat/completions", json=payload, headers=headers)
+        response.raise_for_status()
+        data = response.json()
+        return self._parse_completion(data)
+
+    async def complete_chat(self, prompt: str, *, max_tokens: int) -> LLMCompletion:
+        """Free-text chat completion — conversational, not JSON-mode."""
+        headers = (
+            {"Authorization": f"Bearer {self._api_key.get_secret_value()}"}
+            if self._api_key is not None
+            else {}
+        )
+        payload = {
+            "model": self.model,
+            "messages": [
+                {
+                    "role": "system",
+                    "content": (
+                        "You are Atlas Copilot, an enterprise support copilot. "
+                        "Answer concisely and cite document IDs when relevant."
+                    ),
+                },
+                {"role": "user", "content": prompt},
+            ],
+            "max_tokens": max_tokens,
+            "temperature": 0.3,
         }
         response = await self._client.post("/chat/completions", json=payload, headers=headers)
         response.raise_for_status()

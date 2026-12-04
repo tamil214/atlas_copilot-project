@@ -41,3 +41,6 @@ class Settings(BaseSettings):
     llm_input_cost_per_1k_tokens: float = Field(default=0.00015, ge=0)
     llm_output_cost_per_1k_tokens: float = Field(default=0.0006, ge=0)
     llm_telemetry_path: str | None = None
+
+    # API / CORS (comma-separated origins allowed to call the service)
+    cors_origins: str = "http://localhost:5173,http://localhost:4173"

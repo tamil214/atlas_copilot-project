@@ -5,6 +5,7 @@ Endpoints:
 - ``POST /ingest``      — run the pipeline over the requested sources.
 - ``GET  /documents``   — list documents from the most recent corpus.
 - ``POST /summarize``   — schema-validated LLM ticket summary.
+- ``POST /chat/stream`` — SSE-streamed free-text chat answer.
 - ``GET  /telemetry``   — recorded LLM token/cost telemetry.
 
 Concurrency is bounded by ``_ingest_semaphore`` so a burst of requests
@@ -12,11 +13,14 @@ cannot overwhelm the rate-limited upstream REST source.
 """
 
 import asyncio
+import json
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 import httpx
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from atlas_copilot.errors import LLMCostCapExceededError, LLMError, LLMTimeoutError
@@ -76,6 +80,15 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 app = FastAPI(title="Atlas Copilot API", version="0.1.0", lifespan=lifespan)
 
+# Allow the Vite dev server (and any configured origins) to call the API.
+_cors_origins = [o.strip() for o in Settings().cors_origins.split(",") if o.strip()]
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=_cors_origins,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
 # Bound concurrent ingestions so we never overwhelm upstream sources.
 _ingest_semaphore = asyncio.Semaphore(5)
 
@@ -123,6 +136,12 @@ class SummarizeRequest(BaseModel):
 class SummarizeResponse(BaseModel):
     ticket_id: str
     summary: TicketSummary
+
+
+class ChatRequest(BaseModel):
+    """A single user chat message for the streaming endpoint."""
+
+    message: str = Field(min_length=1, max_length=2000)
 
 
 # --- Endpoints ---
@@ -199,6 +218,64 @@ async def summarize(req: SummarizeRequest) -> SummarizeResponse:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
 
     return SummarizeResponse(ticket_id=ticket.id, summary=summary)
+
+
+def _sse(event: str, data: dict[str, object]) -> str:
+    """Format one Server-Sent Events frame."""
+    return f"event: {event}\ndata: {json.dumps(data)}\n\n"
+
+
+def _chunk_text(text: str, words_per_chunk: int = 5) -> list[str]:
+    """Split ``text`` into small chunks for incremental SSE delivery."""
+    words = text.split(" ")
+    return [" ".join(words[i : i + words_per_chunk]) for i in range(0, len(words), words_per_chunk)]
+
+
+@app.post("/chat/stream")
+async def chat_stream(req: ChatRequest, request: Request) -> StreamingResponse:
+    """Stream a free-text chat answer as Server-Sent Events.
+
+    Event types: ``status`` (connecting/stopped), ``token`` (text chunk),
+    ``done`` (full answer), ``error`` (kind + message). The generator checks
+    ``request.is_disconnected()`` between chunks so a client that presses
+    stop or navigates away stops the work cleanly.
+    """
+    state: _State = app.state.atlas
+    llm_client = state.llm_client
+    if llm_client is None:
+        raise HTTPException(status_code=503, detail="LLM provider is not configured")
+
+    async def events() -> AsyncIterator[str]:
+        yield _sse("status", {"stage": "connecting"})
+        try:
+            text = await llm_client.complete_text(req.message)
+        except LLMTimeoutError as exc:
+            yield _sse("error", {"kind": "timeout", "message": str(exc)})
+            return
+        except LLMCostCapExceededError as exc:
+            yield _sse("error", {"kind": "cost_cap", "message": str(exc)})
+            return
+        except LLMError as exc:
+            yield _sse("error", {"kind": "provider", "message": str(exc)})
+            return
+
+        for chunk in _chunk_text(text):
+            if await request.is_disconnected():
+                yield _sse("status", {"stage": "stopped"})
+                return
+            yield _sse("token", {"text": chunk})
+            await asyncio.sleep(0.02)
+        yield _sse("done", {"message": text})
+
+    return StreamingResponse(
+        events(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "X-Accel-Buffering": "no",
+            "Connection": "keep-alive",
+        },
+    )
 
 
 @app.get("/telemetry", response_model=list[LLMCallRecord])

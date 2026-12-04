@@ -7,7 +7,8 @@ iterations — acts through a team of agents behind a React front end.
 This repository is built day by day across the Python to Agentic AI program.
 Day 1 established the foundations; Day 5 adds reliable, schema-validated LLM
 calls to the Atlas Copilot API; Day 6 adds the React web client; Day 7 adds an
-interactive chat panel driven by a reusable `useChat` hook.
+interactive chat panel driven by a reusable `useChat` hook; Day 8 joins the
+two halves — a typed, cached API client and an SSE-streamed chat answer.
 
 ## Prerequisites
 
@@ -94,6 +95,8 @@ print(report.loaded, report.skipped, report.quality_issues)
 - `POST /ingest` — run the pipeline (`{"markdown_dir": ..., "csv_path": ..., "include_rest": bool}`)
 - `GET /documents` — list documents from the latest corpus
 - `POST /summarize` — summarize a ticket via the LLM (`{"ticket_id": "T-1"}`)
+- `POST /chat/stream` — SSE-streamed free-text chat answer (`{"message": "..."}`;
+  events: `status`, `token`, `done`, `error`)
 - `GET /telemetry` — recorded LLM token/cost telemetry
 
 Concurrency is bounded by an `asyncio.Semaphore(5)`; the sync pipeline runs via `asyncio.to_thread`.
@@ -118,9 +121,22 @@ library (`Button`, `Badge`, `Card`, `MessageBubble`, `Skeleton`, `Toast`,
 
 Day 7 adds the chat panel: a controlled input with validation, optimistic
 send with rollback on failure, and loading/error states — all extracted into
-the UI-independent `useChat` custom hook (`src/hooks/useChat.ts`). The panel
-takes a `sendMessage` function, so wiring it to the Day 4/5 API later is a
-one-line change.
+the UI-independent `useChat` custom hook (`src/hooks/useChat.ts`).
+
+Day 8 turns it into a real full-stack slice:
+
+- **Typed client** — `src/api/schema.d.ts` is generated from the FastAPI
+  OpenAPI schema (`npm run gen:api` → `scripts/export_openapi.py` +
+  `openapi-typescript`); `src/api/client.ts` wraps it with `openapi-fetch`
+  and a typed `ApiError` (4xx / 5xx / network).
+- **Caching** — TanStack Query (`src/api/queries.ts`, `useDocuments`) with
+  stale time, retries, and a `QueryClientProvider` in `main.tsx`.
+- **Streaming chat** — `src/hooks/useStreamingChat.ts` +
+  `src/components/StreamingChatPanel.tsx` consume `POST /chat/stream` (SSE)
+  token by token, with Stop (AbortController), Retry, a status line, and
+  graceful mid-stream failure handling (partial answer is kept).
+- **Backend** — CORS (`ATLAS_CORS_ORIGINS`), `LLMClient.complete_text`,
+  `provider.complete_chat`, and the SSE endpoint with disconnect checks.
 
 ```powershell
 cd web
@@ -133,6 +149,20 @@ npm run build    # tsc + production bundle → dist/
 
 `web/package.json` + `web/package-lock.json` are committed for reproducible
 installs; `node_modules/` and `dist/` are gitignored.
+
+For the full-stack slice, run both servers:
+
+```powershell
+# terminal 1 — API on :8000
+uv run uvicorn atlas_copilot.api:app --reload
+
+# terminal 2 — web on :5173
+cd web; npm run dev
+```
+
+The web client calls `http://localhost:8000` by default; override with
+`VITE_ATLAS_API_URL` (e.g. in `web/.env`, gitignored) if needed. CORS origins
+are configured via `ATLAS_CORS_ORIGINS` (default allows `:5173` and `:4173`).
 
 ## LLM Summaries
 
@@ -171,3 +201,4 @@ the coming days. Each module has an obvious home for the code it will hold.
 | 5   | Reliable LLM calls: /summarize, schema validation, retries, cost cap, telemetry |
 | 6   | React web client: Vite + TS scaffold, design tokens, component library, tests |
 | 7   | Chat panel: controlled input, optimistic send + rollback, `useChat` hook, tests |
+| 8   | Full-stack slice: OpenAPI typed client, TanStack Query, SSE streaming chat with stop/retry |

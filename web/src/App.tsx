@@ -1,38 +1,29 @@
-import { useCallback, useState } from "react";
+import { useState } from "react";
 
+import { useDocuments } from "./api/queries";
 import {
   Badge,
   Button,
   Card,
-  ChatPanel,
+  EmptyState,
   MessageBubble,
   Modal,
   Skeleton,
+  StreamingChatPanel,
   Toast,
 } from "./components";
 
 export default function App() {
   const [showModal, setShowModal] = useState(false);
   const [showToast, setShowToast] = useState(false);
-  const [simulateFailure, setSimulateFailure] = useState(false);
-
-  const mockSendMessage = useCallback(
-    async (content: string) => {
-      await new Promise((resolve) => setTimeout(resolve, 800));
-      if (simulateFailure) {
-        throw new Error("Simulated send failure — the message was rolled back.");
-      }
-      return `Atlas (mock reply): "${content}" — backend wiring arrives in a later day.`;
-    },
-    [simulateFailure],
-  );
+  const documents = useDocuments();
 
   return (
     <div className="min-h-screen bg-surface-muted flex flex-col">
       <header className="bg-surface border-b border-gray-200 px-6 py-4 flex items-center justify-between">
         <div className="flex items-center gap-3">
           <h1 className="text-xl font-bold text-primary">Atlas Copilot</h1>
-          <Badge variant="info">Day 7</Badge>
+          <Badge variant="info">Day 8</Badge>
         </div>
         <nav className="flex gap-4 text-sm">
           <a href="#tickets" className="text-text hover:text-primary">
@@ -84,19 +75,37 @@ export default function App() {
             </div>
           </Card>
 
+          <Card title="Documents">
+            {documents.isPending ? (
+              <div className="space-y-2">
+                <Skeleton className="h-4 w-3/4" />
+                <Skeleton className="h-4 w-1/2" />
+              </div>
+            ) : documents.isError ? (
+              <EmptyState
+                title="Could not load documents"
+                description={documents.error.message}
+              />
+            ) : documents.data.length === 0 ? (
+              <EmptyState
+                title="No documents yet"
+                description="Run POST /ingest on the API to load the corpus."
+              />
+            ) : (
+              <ul className="text-sm text-gray-600 space-y-1">
+                {documents.data.map((doc) => (
+                  <li key={doc.id}>
+                    <span className="font-medium text-text">{doc.title}</span>{" "}
+                    <span className="text-gray-400">({doc.id})</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
+
           <div id="chat" className="space-y-2">
-            <div className="flex items-center justify-between">
-              <h2 className="text-lg font-semibold text-text">Chat</h2>
-              <label className="flex items-center gap-2 text-sm text-gray-600">
-                <input
-                  type="checkbox"
-                  checked={simulateFailure}
-                  onChange={(event) => setSimulateFailure(event.target.checked)}
-                />
-                Simulate send failure
-              </label>
-            </div>
-            <ChatPanel sendMessage={mockSendMessage} title="Atlas Copilot" />
+            <h2 className="text-lg font-semibold text-text">Chat</h2>
+            <StreamingChatPanel title="Atlas Copilot" />
           </div>
 
           <Button variant="secondary" onClick={() => setShowModal(true)}>
@@ -107,7 +116,8 @@ export default function App() {
 
       <Modal isOpen={showModal} onClose={() => setShowModal(false)} title="About Atlas Copilot">
         <p className="text-sm text-gray-600">
-          Day 7 chat panel demo — useChat hook with optimistic send and rollback on failure.
+          Day 8 full-stack slice — typed OpenAPI client, TanStack Query caching, and an
+          SSE-streamed chat answer with stop, retry, and a status line.
         </p>
       </Modal>
 

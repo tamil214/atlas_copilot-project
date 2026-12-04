@@ -9,7 +9,7 @@
 - **Program**: Python to Agentic AI — Evolving Project, day-by-day handbook in `docs/` (gitignored, docx files).
 - **Learning guides**: `learning-guides/day-XX-*.md` — committed, updated every day to match implementation, each ends with a full source listing (§16).
 
-## Status — Days 1–7 COMPLETE (all committed + pushed)
+## Status — Days 1–8 COMPLETE (all committed + pushed)
 
 | Day | Milestone | Commit |
 |-----|-----------|--------|
@@ -20,6 +20,7 @@
 | 5 | Reliable LLM calls: `/summarize`, `/telemetry`, schema validation, retries, cost cap | `baf5715` |
 | 6 | React web client: Vite + TS, design tokens, 8-component library, 22 tests | `2af53c4` |
 | 7 | Chat panel: controlled input, optimistic send + rollback, `useChat` hook, 31 web tests | (this commit) |
+| 8 | Full-stack slice: OpenAPI typed client, TanStack Query, SSE streaming chat w/ stop/retry, 66 py + 43 web tests | (this commit) |
 
 Latest commit on `main`; working tree clean after each day.
 
@@ -29,8 +30,8 @@ Latest commit on `main`; working tree clean after each day.
 2. Implement the day per the handbook.
 3. Update `README.md` + the day's learning guide to match the code (add §16 source listing).
 4. Run gates:
-   - Python (repo root): `uv run ruff check . && uv run ruff format --check . && uv run mypy && uv run pytest` (59 tests, ≥80% coverage)
-   - Web (`web/`): `npm run lint && npm test && npm run build` (31 tests)
+   - Python (repo root): `uv run ruff check . && uv run ruff format --check . && uv run mypy && uv run pytest` (66 tests, ≥80% coverage)
+   - Web (`web/`): `npm run lint && npm test && npm run build` (43 tests)
 5. Create assignment zip at `D:\Agentic AI Learnings\atlas_copilot\Atlas_Copilot_DayNN.zip` — same layout as Days 1–6: project files + `web/` (exclude `node_modules/`, `dist/`, `.env`, `docs/`, `learning-guides/`).
 6. `git add` only implementation files + README + that day's guide → commit → `git push`.
 
@@ -42,8 +43,11 @@ Latest commit on `main`; working tree clean after each day.
 - **LLM provider**: OpenAI-compatible via `httpx`; tests use `FakeProvider` — never call a real API in tests.
 - **`docs/` is gitignored** — handbook docx files are never committed.
 - **`web/`**: separate npm project inside the repo; `package-lock.json` IS committed, `node_modules/`/`dist/` are not.
+- **`typescript` pinned to ~5.9** in `web/` — `openapi-typescript` needs the classic TS compiler API (TS7 native lacks it). Don't upgrade to TS7 without replacing the codegen tool.
+- **API codegen**: `web/openapi.json` + `web/src/api/schema.d.ts` are committed; regenerate with `npm run gen:api` (runs `scripts/export_openapi.py` + `openapi-typescript`) after backend contract changes.
+- **Full-stack run**: `uv run uvicorn atlas_copilot.api:app --reload` (:8000) + `cd web; npm run dev` (:5173). CORS via `ATLAS_CORS_ORIGINS`; web base URL via `VITE_ATLAS_API_URL`.
 
 ## Next up
 
-- **Day 8**: per the Day 7 handbook's closing direction — likely wiring the chat panel to the real API or the next module topic; handbook docx will be in `docs/`.
-- Day 7 guide exercises (optional): failed-message badge + `retry()`, character counter, multi-conversation `useChat`, typing indicator, localStorage persistence, wire `POST /summarize`.
+- **Day 9**: per the Day 8 handbook's closing direction — likely agent/RAG wiring or the next module topic; handbook docx will be in `docs/`.
+- Day 8 guide exercises (optional): Vite proxy, real token streaming (`stream=True`), chat history, reconnect/resume, query invalidation after ingest, error boundary.

@@ -1,0 +1,109 @@
+import { API_BASE_URL, ApiError } from "./client";
+
+/** Events emitted by the backend's SSE ``/chat/stream`` endpoint. */
+export type ChatStreamEvent =
+  | { type: "status"; stage: string }
+  | { type: "token"; text: string }
+  | { type: "done"; message: string }
+  | { type: "error"; kind: string; message: string };
+
+export interface StreamChatOptions {
+  signal?: AbortSignal;
+  onEvent: (event: ChatStreamEvent) => void;
+}
+
+/** Parse one SSE frame (the text between blank lines). */
+function parseSseFrame(frame: string): ChatStreamEvent | null {
+  let event = "message";
+  let data = "";
+  for (const line of frame.split("\n")) {
+    if (line.startsWith("event:")) {
+      event = line.slice("event:".length).trim();
+    } else if (line.startsWith("data:")) {
+      data += line.slice("data:".length).trim();
+    }
+  }
+  if (!data) {
+    return null;
+  }
+  try {
+    const payload = JSON.parse(data) as Record<string, unknown>;
+    switch (event) {
+      case "status":
+        return { type: "status", stage: String(payload.stage ?? "") };
+      case "token":
+        return { type: "token", text: String(payload.text ?? "") };
+      case "done":
+        return { type: "done", message: String(payload.message ?? "") };
+      case "error":
+        return {
+          type: "error",
+          kind: String(payload.kind ?? "unknown"),
+          message: String(payload.message ?? "Stream failed"),
+        };
+      default:
+        return null;
+    }
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * POST a chat message to ``/chat/stream`` and dispatch SSE events as they
+ * arrive. Throws {@link ApiError} for HTTP (4xx/5xx) and network failures;
+ * mid-stream failures arrive as ``error`` events instead.
+ */
+export async function streamChat(message: string, options: StreamChatOptions): Promise<void> {
+  const { signal, onEvent } = options;
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE_URL}/chat/stream`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "text/event-stream",
+      },
+      body: JSON.stringify({ message }),
+      signal,
+    });
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "AbortError") {
+      throw error;
+    }
+    throw new ApiError("network", "Network error — is the API running?");
+  }
+
+  if (!response.ok) {
+    throw new ApiError(
+      "http",
+      `Chat request failed with status ${response.status}`,
+      response.status,
+    );
+  }
+  if (!response.body) {
+    throw new ApiError("network", "Streaming response has no body");
+  }
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) {
+      break;
+    }
+    buffer += decoder.decode(value, { stream: true });
+    let boundary = buffer.indexOf("\n\n");
+    while (boundary >= 0) {
+      const frame = buffer.slice(0, boundary);
+      buffer = buffer.slice(boundary + 2);
+      const event = parseSseFrame(frame);
+      if (event) {
+        onEvent(event);
+      }
+      boundary = buffer.indexOf("\n\n");
+    }
+  }
+}

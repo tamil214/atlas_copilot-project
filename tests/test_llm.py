@@ -78,6 +78,14 @@ class FakeProvider:
             raise output
         return LLMCompletion(text=output, usage=self._usage, model=self.model)
 
+    async def complete_chat(self, prompt: str, *, max_tokens: int) -> LLMCompletion:
+        self.calls += 1
+        self.prompts.append(prompt)
+        output = self._outputs[self.calls - 1]
+        if isinstance(output, Exception):
+            raise output
+        return LLMCompletion(text=output, usage=self._usage, model=self.model)
+
 
 def make_client(
     outputs: list[str | Exception],
@@ -359,3 +367,79 @@ def test_summarize_endpoint_returns_502_after_invalid_output_retries() -> None:
         resp = client.post("/summarize", json={"ticket_id": "T-1"})
 
     assert resp.status_code == 502
+
+
+# --- Free-text chat + SSE streaming ---
+
+
+def test_complete_text_returns_raw_text() -> None:
+    client, telemetry, provider = make_client(["Hello there, how can I help?"])
+    result = asyncio.run(client.complete_text("hi"))
+
+    assert result == "Hello there, how can I help?"
+    assert provider.calls == 1
+    record = telemetry.records[0]
+    assert record.success is True
+    assert record.attempts == 1
+
+
+def test_complete_text_enforces_timeout() -> None:
+    client, telemetry, _ = make_client([TimeoutError("slow")])
+    with pytest.raises(LLMTimeoutError):
+        asyncio.run(client.complete_text("hi"))
+
+    assert telemetry.records[0].success is False
+    assert telemetry.records[0].error == "timeout"
+
+
+def test_chat_stream_endpoint_streams_sse_events() -> None:
+    answer = "The VPN gateway needs a certificate renewal before login will work again."
+    with TestClient(app) as client:
+        setup_fake_llm([answer])
+        resp = client.post("/chat/stream", json={"message": "why is login failing?"})
+
+    assert resp.status_code == 200
+    assert resp.headers["content-type"].startswith("text/event-stream")
+    body = resp.text
+    assert "event: status" in body
+    assert "event: token" in body
+    assert "event: done" in body
+    # Concatenated token payloads reconstruct the full answer.
+    tokens = [
+        json.loads(line.removeprefix("data: "))["text"]
+        for line in body.splitlines()
+        if line.startswith("data: ") and '"text"' in line
+    ]
+    assert " ".join(tokens) == answer
+
+
+def test_chat_stream_endpoint_returns_503_when_llm_not_configured() -> None:
+    with TestClient(app) as client:
+        app.state.atlas.llm_client = None
+        resp = client.post("/chat/stream", json={"message": "hi"})
+
+    assert resp.status_code == 503
+
+
+def test_chat_stream_endpoint_emits_error_event_on_provider_failure() -> None:
+    with TestClient(app) as client:
+        setup_fake_llm([RuntimeError("boom")])
+        resp = client.post("/chat/stream", json={"message": "hi"})
+
+    assert resp.status_code == 200
+    assert "event: error" in resp.text
+    assert "boom" in resp.text
+
+
+def test_cors_allows_vite_dev_origin() -> None:
+    with TestClient(app) as client:
+        resp = client.options(
+            "/health",
+            headers={
+                "Origin": "http://localhost:5173",
+                "Access-Control-Request-Method": "GET",
+            },
+        )
+
+    assert resp.status_code == 200
+    assert resp.headers["access-control-allow-origin"] == "http://localhost:5173"
