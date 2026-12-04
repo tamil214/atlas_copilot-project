@@ -8,7 +8,9 @@ This repository is built day by day across the Python to Agentic AI program.
 Day 1 established the foundations; Day 5 adds reliable, schema-validated LLM
 calls to the Atlas Copilot API; Day 6 adds the React web client; Day 7 adds an
 interactive chat panel driven by a reusable `useChat` hook; Day 8 joins the
-two halves — a typed, cached API client and an SSE-streamed chat answer.
+two halves — a typed, cached API client and an SSE-streamed chat answer;
+Day 9 ships it: routing with an auth guard and lazy routes, coverage/a11y/
+bundle-budget gates, and a single-image container that serves client + API.
 
 ## Prerequisites
 
@@ -98,6 +100,8 @@ print(report.loaded, report.skipped, report.quality_issues)
 - `POST /chat/stream` — SSE-streamed free-text chat answer (`{"message": "..."}`;
   events: `status`, `token`, `done`, `error`)
 - `GET /telemetry` — recorded LLM token/cost telemetry
+- `GET /*` — serves the built React client (`web/dist`) with an SPA fallback
+  when the bundle exists (production packaging; API routes always win)
 
 Concurrency is bounded by an `asyncio.Semaphore(5)`; the sync pipeline runs via `asyncio.to_thread`.
 
@@ -105,11 +109,14 @@ Concurrency is bounded by an `asyncio.Semaphore(5)`; the sync pipeline runs via 
 uv run uvicorn atlas_copilot.api:app --reload   # → http://localhost:8000/docs
 ```
 
-A `Dockerfile` is included:
+The multi-stage `Dockerfile` builds the React client and serves it with the
+API from one process (see `web/dist` static serving above):
 
 ```powershell
 docker build -t atlas-copilot .
 docker run -p 8000:8000 atlas-copilot
+# or the one-step full-stack deploy:
+docker compose up --build   # → http://localhost:8000 serves client + API
 ```
 
 ## Web client
@@ -138,6 +145,20 @@ Day 8 turns it into a real full-stack slice:
 - **Backend** — CORS (`ATLAS_CORS_ORIGINS`), `LLMClient.complete_text`,
   `provider.complete_chat`, and the SSE endpoint with disconnect checks.
 
+Day 9 makes it shippable:
+
+- **Routing** — React Router with nested routes (`/`, `/chat`, `/documents`,
+  `/login`, `*`), a `RequireAuth` guard (bearer token in localStorage,
+  attached to every API call), and a lazy-loaded chat route.
+- **Quality gates** — `npm run check` = oxlint + vitest (53 tests, incl.
+  streamed-response and axe accessibility tests) + build + bundle budget
+  (`scripts/check-bundle.mjs`: JS ≤ 160 kB gzip, CSS ≤ 30 kB gzip);
+  `npm run test:coverage` enforces v8 thresholds (70% lines/functions,
+  60% branches).
+- **Packaging** — the multi-stage `Dockerfile` builds `web/dist` in a node
+  stage, then serves API + client from one FastAPI process; a single
+  `docker-compose.yml` service is the whole deployment.
+
 ```powershell
 cd web
 npm install
@@ -145,6 +166,8 @@ npm run dev      # → http://localhost:5173
 npm test         # vitest component tests
 npm run lint     # oxlint
 npm run build    # tsc + production bundle → dist/
+npm run check    # lint + test + build + bundle budget (the gate)
+npm run test:coverage  # vitest with v8 coverage thresholds
 ```
 
 `web/package.json` + `web/package-lock.json` are committed for reproducible
@@ -202,3 +225,4 @@ the coming days. Each module has an obvious home for the code it will hold.
 | 6   | React web client: Vite + TS scaffold, design tokens, component library, tests |
 | 7   | Chat panel: controlled input, optimistic send + rollback, `useChat` hook, tests |
 | 8   | Full-stack slice: OpenAPI typed client, TanStack Query, SSE streaming chat with stop/retry |
+| 9   | Production front end: routing + auth guard + lazy routes, a11y/coverage/bundle gates, single-image compose |

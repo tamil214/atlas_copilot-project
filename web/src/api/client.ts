@@ -1,13 +1,27 @@
 import createClient from "openapi-fetch";
 
+import { getToken } from "../auth/token";
 import type { paths } from "./schema";
 
 /** Base URL of the FastAPI service — override with VITE_ATLAS_API_URL. */
 export const API_BASE_URL: string =
   import.meta.env.VITE_ATLAS_API_URL ?? "http://localhost:8000";
 
+/**
+ * fetch wrapper that attaches the bearer token (when present) to every API
+ * call. openapi-fetch accepts a custom `fetch` implementation.
+ */
+const authedFetch: typeof fetch = (input, init) => {
+  const token = getToken();
+  const headers = new Headers(init?.headers);
+  if (token) {
+    headers.set("Authorization", `Bearer ${token}`);
+  }
+  return fetch(input, { ...init, headers });
+};
+
 /** Typed client generated from the backend's OpenAPI schema. */
-export const api = createClient<paths>({ baseUrl: API_BASE_URL });
+export const api = createClient<paths>({ baseUrl: API_BASE_URL, fetch: authedFetch });
 
 export type ApiErrorKind = "http" | "network";
 

@@ -233,3 +233,5 @@ node_modules/
 web/dist/
 web/.vite/
 *.local
+
+web/coverage/

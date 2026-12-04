@@ -1,0 +1,16 @@
+# Atlas Copilot — one-command full-stack deploy.
+# A single service builds the React client and serves it with the FastAPI
+# back end, so `docker compose up` is the whole deployment.
+services:
+  atlas:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      # Optional overrides — copy .env.example values here or use env_file.
+      ATLAS_LLM_PROVIDER: ${ATLAS_LLM_PROVIDER:-openai-compatible}
+      ATLAS_LLM_BASE_URL: ${ATLAS_LLM_BASE_URL:-}
+      ATLAS_LLM_API_KEY: ${ATLAS_LLM_API_KEY:-}
+      ATLAS_LLM_MODEL: ${ATLAS_LLM_MODEL:-gpt-4o-mini}
+      ATLAS_CORS_ORIGINS: ${ATLAS_CORS_ORIGINS:-http://localhost:8000}
+    restart: unless-stopped

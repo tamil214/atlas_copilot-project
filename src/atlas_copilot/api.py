@@ -16,11 +16,13 @@ import asyncio
 import json
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 import httpx
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import StreamingResponse
+from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from atlas_copilot.errors import LLMCostCapExceededError, LLMError, LLMTimeoutError
@@ -283,3 +285,24 @@ def list_telemetry() -> list[LLMCallRecord]:
     """Return recorded LLM token/cost telemetry."""
     state: _State = app.state.atlas
     return state.telemetry.records
+
+
+# --- Static client (production packaging) ---
+#
+# When ``web/dist`` exists (after ``npm run build`` or inside the Docker
+# image), the API serves the React client itself: hashed assets under
+# ``/assets`` and an SPA fallback that returns ``index.html`` for any
+# unmatched GET path. API routes are registered above, so they always win.
+
+_WEB_DIST = Path(__file__).resolve().parents[2] / "web" / "dist"
+
+if _WEB_DIST.is_dir():
+    app.mount("/assets", StaticFiles(directory=_WEB_DIST / "assets"), name="web-assets")
+
+    @app.get("/{full_path:path}", include_in_schema=False)
+    def spa_fallback(full_path: str) -> FileResponse:
+        """Serve the React app for client-side routes (e.g. /chat)."""
+        candidate = _WEB_DIST / full_path
+        if full_path and candidate.is_file():
+            return FileResponse(candidate)
+        return FileResponse(_WEB_DIST / "index.html")

@@ -11,9 +11,24 @@ npm run dev      # dev server → http://localhost:5173
 npm test         # vitest component + hook tests
 npm run lint     # oxlint
 npm run build    # tsc type-check + production bundle → dist/
-npm run preview  # preview the production build
+npm run check    # lint + test + build + bundle budget (the quality gate)
+npm run test:coverage  # vitest with v8 coverage thresholds
 npm run gen:api  # regenerate openapi.json + src/api/schema.d.ts from the FastAPI app
 ```
+
+## Production front end (Day 9)
+
+- **Routing** — React Router (`src/App.tsx`): `/` home, `/chat` (lazy-loaded),
+  `/documents`, `/login`, `*` not-found; nested under `Layout`.
+- **Auth** — `src/auth/` (token storage, `AuthProvider`, `useAuth`);
+  `RequireAuth` redirects to `/login`; the bearer token is attached to every
+  API call (`api/client.ts`) and the SSE stream (`api/stream.ts`).
+- **Quality gates** — `npm run check`: oxlint, 53 vitest tests (incl. streamed
+  SSE responses and axe accessibility audits), build, and a bundle budget
+  (`scripts/check-bundle.mjs`: JS ≤ 160 kB gzip, CSS ≤ 30 kB gzip).
+  `npm run test:coverage` enforces v8 thresholds.
+- **Packaging** — the root multi-stage `Dockerfile` builds `dist/` and the
+  FastAPI service serves it; `docker compose up --build` deploys both.
 
 ## Full-stack slice (Day 8)
 
@@ -43,12 +58,19 @@ npm run dev
   OpenAPI schema via `npm run gen:api`), `client.ts` (`openapi-fetch` +
   `ApiError`), `stream.ts` (SSE parser for `/chat/stream`), `queries.ts`
   (TanStack Query hooks).
-- `src/App.tsx` — layout shell (header, sidebar, main) composing the library,
-  the documents query, and the streaming chat panel.
-- `src/components/__tests__/`, `src/hooks/__tests__/`, `src/api/__tests__/` —
-  vitest + Testing Library specs.
+- `src/App.tsx` — router: `AuthProvider` + `BrowserRouter` + nested routes
+  under `RequireAuth`/`Layout`, lazy `ChatPage`.
+- `src/auth/` — bearer-token auth: `token.ts` (localStorage), `context.ts`
+  (`useAuth`), `AuthContext.tsx` (`AuthProvider`).
+- `src/pages/` — routed screens: `HomePage`, `ChatPage`, `DocumentsPage`,
+  `LoginPage`, `NotFoundPage`.
+- `src/components/RequireAuth.tsx`, `Layout.tsx` — route guard + app shell.
+- `src/components/__tests__/`, `src/hooks/__tests__/`, `src/api/__tests__/`,
+  `src/pages/__tests__/`, `src/__tests__/` (routing + axe a11y) — vitest +
+  Testing Library specs.
 
-Days 6–8 of the Evolving Project — see
+Days 6–9 of the Evolving Project — see
 `../learning-guides/day-06-react-foundations.md`,
-`../learning-guides/day-07-state-effects-forms-hooks.md`, and
-`../learning-guides/day-08-full-stack-streaming.md`.
+`../learning-guides/day-07-state-effects-forms-hooks.md`,
+`../learning-guides/day-08-full-stack-streaming.md`, and
+`../learning-guides/day-09-production-packaging.md`.

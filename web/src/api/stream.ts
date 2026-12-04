@@ -1,3 +1,4 @@
+import { getToken } from "../auth/token";
 import { API_BASE_URL, ApiError } from "./client";
 
 /** Events emitted by the backend's SSE ``/chat/stream`` endpoint. */
@@ -56,6 +57,7 @@ function parseSseFrame(frame: string): ChatStreamEvent | null {
  */
 export async function streamChat(message: string, options: StreamChatOptions): Promise<void> {
   const { signal, onEvent } = options;
+  const token = getToken();
   let response: Response;
   try {
     response = await fetch(`${API_BASE_URL}/chat/stream`, {
@@ -63,6 +65,7 @@ export async function streamChat(message: string, options: StreamChatOptions): P
       headers: {
         "Content-Type": "application/json",
         Accept: "text/event-stream",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
       body: JSON.stringify({ message }),
       signal,

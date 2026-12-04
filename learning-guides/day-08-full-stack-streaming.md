@@ -192,6 +192,7 @@ const { data, error, response } = await api.GET("/documents");
 @app.post("/chat/stream")
 async def chat_stream(req: ChatRequest, request: Request) -> StreamingResponse:
     ...
+
     async def events() -> AsyncIterator[str]:
         yield _sse("status", {"stage": "connecting"})
         text = await llm_client.complete_text(req.message)
@@ -202,6 +203,7 @@ async def chat_stream(req: ChatRequest, request: Request) -> StreamingResponse:
             yield _sse("token", {"text": chunk})
             await asyncio.sleep(0.02)
         yield _sse("done", {"message": text})
+
     return StreamingResponse(events(), media_type="text/event-stream", headers={...})
 ```
 
