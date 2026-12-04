@@ -15,7 +15,9 @@ Day 10 starts the LLM-engineering week — prompts become a versioned,
 templated library measured by a golden-set regression; Day 11 gives Atlas
 Copilot its knowledge — a RAG pipeline (chunk → embed → Chroma → retrieve →
 generate) behind `POST /ask` with inline citations, surfaced in the chat
-panel.
+panel; Day 12 replaces intuition with evidence — an evaluation harness
+scores retrieval and answer quality, and RAG v2 (hybrid retrieval,
+reranking, query rewriting) ships only with a measured lift over v1.
 
 ## Prerequisites
 
@@ -164,6 +166,24 @@ re-indexes the corpus automatically. The chat page shows grounded answers
 with clickable sources (`GroundedChatPanel`) alongside the free-text
 streaming chat.
 
+## RAG evaluation & v2 (Day 12)
+
+`src/atlas_copilot/rag/eval.py` is the evaluation harness: an eval set
+(`eval/rag_eval.json`) of questions with relevant document IDs and answer
+keywords is scored on context precision/recall, answer relevance, and
+faithfulness. `scripts/rag_eval.py` runs v1 and v2 and writes a JSON report
+showing the measured lift.
+
+RAG v2 (`rag/pipeline_v2.py` + `rag/retrieval.py`) adds three upgrades, each
+measured against the v1 baseline:
+
+- **Query rewriting** — expands the question with synonyms of key terms.
+- **Hybrid retrieval** — merges vector scores with keyword overlap over all chunks.
+- **Reranking** — re-scores candidates by combined vector + keyword signals.
+
+Access control is enforced in retrieval: `ask(..., allowed_document_ids=...)`
+scopes both vector and keyword search to permitted documents.
+
 ## Web client
 
 `web/` is a Vite + React + TypeScript app with Tailwind CSS design tokens
@@ -273,3 +293,4 @@ the coming days. Each module has an obvious home for the code it will hold.
 | 9   | Production front end: routing + auth guard + lazy routes, a11y/coverage/bundle gates, single-image compose |
 | 10  | Versioned prompt library + golden-set regression (accuracy/latency/cost) |
 | 11  | RAG: chunking + embeddings + Chroma, `/ask` with citations, grounded chat UI |
+| 12  | RAG v2: eval harness + hybrid retrieval + reranking + query rewriting + access control, eval report |

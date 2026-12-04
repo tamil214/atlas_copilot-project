@@ -66,11 +66,23 @@ class VectorStore:
         )
         return len(chunks)
 
-    def search(self, query: str, *, k: int = 4) -> list[SearchResult]:
-        """Return the top-``k`` chunks for ``query`` by cosine similarity."""
+    def search(
+        self,
+        query: str,
+        *,
+        k: int = 4,
+        where: dict[str, Any] | None = None,
+    ) -> list[SearchResult]:
+        """Return the top-``k`` chunks for ``query`` by cosine similarity.
+
+        ``where`` is an optional Chroma metadata filter (e.g. access control).
+        """
         if self._collection.count() == 0:
             return []
-        result = self._collection.query(query_texts=[query], n_results=k)
+        kwargs: dict[str, Any] = {"query_texts": [query], "n_results": k}
+        if where is not None:
+            kwargs["where"] = where
+        result = self._collection.query(**kwargs)
         documents = result.get("documents") or [[]]
         metadatas = result.get("metadatas") or [[]]
         distances = result.get("distances") or [[]]

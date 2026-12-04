@@ -237,3 +237,4 @@ web/.vite/
 web/coverage/
 
 .atlas_vectors/
+eval/_vectors/

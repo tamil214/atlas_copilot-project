@@ -50,10 +50,19 @@ class RAGPipeline:
         chunks = chunk_corpus(corpus)
         return self._store.upsert_chunks(chunks)
 
-    async def ask(self, question: str) -> AskResult:
-        """Answer ``question`` from the corpus with citations."""
+    async def ask(
+        self,
+        question: str,
+        *,
+        allowed_document_ids: list[str] | None = None,
+    ) -> AskResult:
+        """Answer ``question`` from the corpus with citations.
+
+        ``allowed_document_ids`` scopes retrieval for access control.
+        """
         k = self._settings.rag_top_k
-        results = await asyncio.to_thread(self._store.search, question, k=k)
+        where = {"document_id": {"$in": allowed_document_ids}} if allowed_document_ids else None
+        results = await asyncio.to_thread(self._store.search, question, k=k, where=where)
         if not results:
             return AskResult(
                 answer="I don't have any indexed documents to answer from yet.",

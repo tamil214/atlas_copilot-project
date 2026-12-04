@@ -129,6 +129,7 @@ class Chunk:
     text: str
     index: int
 
+
 def chunk_document(doc: Document, *, max_chars: int = 1000, overlap: int = 150) -> list[Chunk]:
     paragraphs = [p.strip() for p in re.split(r"\n\s*\n", doc.content) if p.strip()]
     units: list[str] = []
@@ -143,21 +144,34 @@ def chunk_document(doc: Document, *, max_chars: int = 1000, overlap: int = 150) 
 ```python
 class HashEmbeddingFunction:
     default_space = "cosine"
-    def is_legacy(self) -> bool: return False
-    def name(self) -> str: return "hash"
+
+    def is_legacy(self) -> bool:
+        return False
+
+    def name(self) -> str:
+        return "hash"
+
     def __call__(self, input: list[str]) -> list[list[float]]:
         return [self._embed(t) for t in input]
-    def embed_query(self, input): return self(input)
-    def embed_documents(self, input): return self(input)
+
+    def embed_query(self, input):
+        return self(input)
+
+    def embed_documents(self, input):
+        return self(input)
 
     def _embed(self, text: str) -> list[float]:
         vector = [0.0] * self._dimensions
         for token in _TOKEN_RE.findall(text.lower()):
-            if token in _STOPWORDS: continue
-            index = int.from_bytes(hashlib.blake2b(token.encode(), digest_size=8).digest(), "big") % self._dimensions
+            if token in _STOPWORDS:
+                continue
+            index = (
+                int.from_bytes(hashlib.blake2b(token.encode(), digest_size=8).digest(), "big")
+                % self._dimensions
+            )
             vector[index] += 1.0
-        norm = math.sqrt(sum(v*v for v in vector)) or 1.0
-        return [v/norm for v in vector]
+        norm = math.sqrt(sum(v * v for v in vector)) or 1.0
+        return [v / norm for v in vector]
 ```
 
 ### 5.3 Vector store search
@@ -165,7 +179,11 @@ class HashEmbeddingFunction:
 ```python
 class VectorStore:
     def __init__(self, path=None, *, embedding_function=None, collection="atlas_documents"):
-        self._client = chromadb.EphemeralClient() if path is None else chromadb.PersistentClient(path=str(path))
+        self._client = (
+            chromadb.EphemeralClient()
+            if path is None
+            else chromadb.PersistentClient(path=str(path))
+        )
         kwargs = {"metadata": {"hnsw:space": "cosine"}}
         if embedding_function is not None:
             kwargs["embedding_function"] = embedding_function
@@ -186,11 +204,17 @@ async def ask(self, question: str) -> AskResult:
         return AskResult(answer="I don't have any indexed documents...", grounded=False)
     top_score = results[0].score
     if top_score < self._settings.rag_min_score:
-        return AskResult(answer="I couldn't find relevant information...", grounded=False, top_score=top_score)
+        return AskResult(
+            answer="I couldn't find relevant information...", grounded=False, top_score=top_score
+        )
     context = self._format_context(results)  # [DOC-ID] Title\ntext blocks
     prompt = RAG_ANSWER_USER_V1.render(context=context, question=question)
-    answer = await self._llm.complete_text(prompt) if self._llm else self._extractive_answer(results)
-    return AskResult(answer=answer, citations=self._citations(results), grounded=True, top_score=top_score)
+    answer = (
+        await self._llm.complete_text(prompt) if self._llm else self._extractive_answer(results)
+    )
+    return AskResult(
+        answer=answer, citations=self._citations(results), grounded=True, top_score=top_score
+    )
 ```
 
 ### 5.5 `/ask` endpoint
@@ -200,7 +224,12 @@ async def ask(self, question: str) -> AskResult:
 async def ask(req: AskRequest) -> AskResponse:
     state: _State = app.state.atlas
     result = await state.rag_pipeline.ask(req.question)
-    return AskResponse(answer=result.answer, citations=[...], grounded=result.grounded, top_score=round(result.top_score, 4))
+    return AskResponse(
+        answer=result.answer,
+        citations=[...],
+        grounded=result.grounded,
+        top_score=round(result.top_score, 4),
+    )
 ```
 
 ---
@@ -506,13 +535,71 @@ _TOKEN_RE = re.compile(r"[a-z0-9]+")
 # on shared function words.
 _STOPWORDS = frozenset(
     [
-        "a", "an", "and", "are", "as", "at", "be", "been", "being", "but", "by",
-        "can", "could", "did", "do", "does", "for", "from", "had", "has", "have",
-        "he", "her", "his", "how", "i", "if", "in", "into", "is", "it", "its",
-        "me", "my", "of", "on", "or", "our", "she", "should", "so", "that", "the",
-        "their", "them", "then", "there", "these", "they", "this", "to", "was",
-        "we", "were", "what", "when", "where", "which", "who", "why", "will",
-        "with", "would", "you", "your",
+        "a",
+        "an",
+        "and",
+        "are",
+        "as",
+        "at",
+        "be",
+        "been",
+        "being",
+        "but",
+        "by",
+        "can",
+        "could",
+        "did",
+        "do",
+        "does",
+        "for",
+        "from",
+        "had",
+        "has",
+        "have",
+        "he",
+        "her",
+        "his",
+        "how",
+        "i",
+        "if",
+        "in",
+        "into",
+        "is",
+        "it",
+        "its",
+        "me",
+        "my",
+        "of",
+        "on",
+        "or",
+        "our",
+        "she",
+        "should",
+        "so",
+        "that",
+        "the",
+        "their",
+        "them",
+        "then",
+        "there",
+        "these",
+        "they",
+        "this",
+        "to",
+        "was",
+        "we",
+        "were",
+        "what",
+        "when",
+        "where",
+        "which",
+        "who",
+        "why",
+        "will",
+        "with",
+        "would",
+        "you",
+        "your",
     ]
 )
 
@@ -1307,9 +1394,11 @@ self.rag_pipeline = RAGPipeline(self.vector_store, self.llm_client, self.setting
 # in /ingest, after state.corpus = report.corpus:
 await asyncio.to_thread(state.rag_pipeline.index_corpus, state.corpus)
 
+
 # request/response models:
 class AskRequest(BaseModel):
     question: str = Field(min_length=1, max_length=2000)
+
 
 class CitationOut(BaseModel):
     document_id: str
@@ -1318,11 +1407,13 @@ class CitationOut(BaseModel):
     chunk_id: str
     score: float
 
+
 class AskResponse(BaseModel):
     answer: str
     citations: list[CitationOut]
     grounded: bool
     top_score: float
+
 
 # endpoint:
 @app.post("/ask", response_model=AskResponse)

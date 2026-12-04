@@ -1,0 +1,24 @@
+Evolving Project — Learners Handbook
+PYTHON TO AGENTIC AI · ACCELERATED FULL-STACK ENGINEERING PROGRAM
+Production-Grade RAG and Measuring It
+Day 12
+Evolving Project: Atlas Copilot
+Day 12 replaces intuition with evidence. Atlas Copilot's retrieval is improved step by step, and every improvement is justified by a measured change.
+How to use this handbook
+This is Day 12 of your Evolving Project journal — Atlas Copilot builds on the work you merged on Day 11, so start from your current repository. This is intentionally open-ended: there is no single worked answer to check against. Use the Guiding Questions to think through your approach before you start, and the High-Level Instructions to confirm you're headed the right direction — not a script to follow line by line.
+Atlas Copilot — RAG v2 &amp; Its Evaluation Report
+Evolving Project Task  |  Day 12 — Production-Grade RAG and Measuring It  |  Module: M3 — LLM Engineering
+The Brief
+A RAG system that merely seems to work is a risk. Today you build an evaluation set, measure Atlas Copilot's baseline, and then upgrade retrieval with hybrid search, reranking and query rewriting. Each upgrade has to prove its value in numbers, and the result is an evaluation report that shows the lift of version 2 over version 1.
+Guiding Questions
+Which questions belong in an evaluation set so that it reflects what real users will ask?
+Which of faithfulness, context precision, context recall and answer relevance is your weakest, and what does that suggest fixing first?
+How will you check that an upgrade helped rather than just moved the problem somewhere else?
+How should access control influence what retrieval is allowed to return?
+High-Level Instructions
+Build an evaluation set and an evaluation harness for the /ask pipeline.
+Record a baseline for version 1 on the retrieval and answer metrics.
+Add hybrid retrieval, reranking and query rewriting, measuring the change from each.
+Publish an evaluation report that shows the measured lift of RAG v2 over v1.
+Final Outcome / Result
+By the end of Day 12, Atlas Copilot has RAG v2 — hybrid retrieval, reranking and query rewriting — shipped with an evaluation report that evidences its improvement over v1.
