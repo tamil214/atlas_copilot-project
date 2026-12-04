@@ -1,0 +1,31 @@
+{
+  "cases": [
+    {
+      "id": "chat-001",
+      "prompt_id": "chat_user",
+      "prompt_version": "1.0.0",
+      "task": "chat",
+      "input": { "message": "Why is my VPN dropping every hour?" },
+      "expect": { "keywords": ["certificate", "vpn"] },
+      "mock": "Your VPN is likely dropping because the gateway certificate needs renewal. Check the certificate expiry on the VPN gateway and renew it."
+    },
+    {
+      "id": "chat-002",
+      "prompt_id": "chat_user",
+      "prompt_version": "1.0.0",
+      "task": "chat",
+      "input": { "message": "How do I reset my password?" },
+      "expect": { "keywords": ["password", "reset"] },
+      "mock": "To reset your password, go to the sign-in page and choose 'Forgot password'. You'll receive a reset link by email."
+    },
+    {
+      "id": "chat-003",
+      "prompt_id": "chat_user",
+      "prompt_version": "1.0.0",
+      "task": "chat",
+      "input": { "message": "What are your support hours?" },
+      "expect": { "keywords": ["hours", "support"] },
+      "mock": "Our support hours are Monday to Friday, 9am to 6pm. You can also open a ticket anytime and we'll respond next business day."
+    }
+  ]
+}

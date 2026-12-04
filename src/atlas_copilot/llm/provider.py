@@ -8,6 +8,7 @@ from pydantic import SecretStr
 
 from atlas_copilot.errors import LLMProviderError
 from atlas_copilot.llm.schemas import LLMUsage
+from atlas_copilot.prompts.chat import CHAT_SYSTEM_V1, JSON_SYSTEM_V1
 
 
 @dataclass(frozen=True)
@@ -58,10 +59,7 @@ class OpenAICompatibleProvider:
             "messages": [
                 {
                     "role": "system",
-                    "content": (
-                        "You are Atlas Copilot. Respond ONLY with valid JSON. "
-                        "Do not include markdown fences or commentary."
-                    ),
+                    "content": JSON_SYSTEM_V1.template,
                 },
                 {"role": "user", "content": prompt},
             ],
@@ -86,10 +84,7 @@ class OpenAICompatibleProvider:
             "messages": [
                 {
                     "role": "system",
-                    "content": (
-                        "You are Atlas Copilot, an enterprise support copilot. "
-                        "Answer concisely and cite document IDs when relevant."
-                    ),
+                    "content": CHAT_SYSTEM_V1.template,
                 },
                 {"role": "user", "content": prompt},
             ],

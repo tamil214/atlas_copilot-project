@@ -1,0 +1,67 @@
+{
+  "cases": [
+    {
+      "id": "ts-001",
+      "prompt_id": "ticket_summary",
+      "prompt_version": "1.0.0",
+      "task": "ticket_summary",
+      "input": {
+        "id": "T-101",
+        "title": "VPN keeps dropping every hour",
+        "requester": "alice@example.com",
+        "priority": "high",
+        "status": "open",
+        "description": "Since this morning the VPN connection drops roughly every hour. I suspect the certificate needs renewal on the gateway."
+      },
+      "expect": {
+        "severity": "high",
+        "category": "authentication",
+        "entities": ["vpn", "certificate"],
+        "summary_keywords": ["certificate", "renewal"]
+      },
+      "mock": "{\"severity\": \"high\", \"category\": \"authentication\", \"entities\": [\"vpn\", \"certificate\", \"gateway\"], \"summary\": \"The user's VPN drops hourly; the gateway certificate likely needs renewal.\"}"
+    },
+    {
+      "id": "ts-002",
+      "prompt_id": "ticket_summary",
+      "prompt_version": "1.0.0",
+      "task": "ticket_summary",
+      "input": {
+        "id": "T-102",
+        "title": "Question about last month's invoice",
+        "requester": "bob@example.com",
+        "priority": "low",
+        "status": "open",
+        "description": "Can you explain the extra charge on my invoice? I don't recognize the payment line item."
+      },
+      "expect": {
+        "severity": "low",
+        "category": "billing",
+        "entities": ["invoice"],
+        "summary_keywords": ["invoice", "charge"]
+      },
+      "mock": "{\"severity\": \"low\", \"category\": \"billing\", \"entities\": [\"invoice\", \"payment\"], \"summary\": \"The customer asks about an unrecognized charge on last month's invoice.\"}"
+    },
+    {
+      "id": "ts-003",
+      "prompt_id": "ticket_summary",
+      "prompt_version": "1.0.0",
+      "task": "ticket_summary",
+      "input": {
+        "id": "T-103",
+        "title": "API completely down — production outage",
+        "requester": "oncall@example.com",
+        "priority": "urgent",
+        "status": "open",
+        "description": "All API calls are failing with 503s. The database appears unreachable. This is a full production outage affecting all customers."
+      },
+      "expect": {
+        "severity": "critical",
+        "category": "outage",
+        "entities": ["api", "database"],
+        "summary_keywords": ["outage", "database"]
+      },
+      "mock": "{\"severity\": \"critical\", \"category\": \"outage\", \"entities\": [\"api\", \"database\"], \"summary\": \"Production outage: all API calls return 503 and the database is unreachable.\"}"
+    }
+  ]
+}

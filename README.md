@@ -10,7 +10,9 @@ calls to the Atlas Copilot API; Day 6 adds the React web client; Day 7 adds an
 interactive chat panel driven by a reusable `useChat` hook; Day 8 joins the
 two halves — a typed, cached API client and an SSE-streamed chat answer;
 Day 9 ships it: routing with an auth guard and lazy routes, coverage/a11y/
-bundle-budget gates, and a single-image container that serves client + API.
+bundle-budget gates, and a single-image container that serves client + API;
+Day 10 starts the LLM-engineering week — prompts become a versioned,
+templated library measured by a golden-set regression.
 
 ## Prerequisites
 
@@ -119,6 +121,29 @@ docker run -p 8000:8000 atlas-copilot
 docker compose up --build   # → http://localhost:8000 serves client + API
 ```
 
+## Prompt library & golden-set regression (Day 10)
+
+Prompts are first-class, versioned assets in `src/atlas_copilot/prompts/`:
+
+- `base.py` — `Prompt` (id, version, template) with validated `render()`.
+- `ticket_summary.py`, `chat.py` — the ticket-summary, chat, and JSON-mode
+  system prompts, each pinned to `1.0.0`.
+- `golden.py` — golden-set loader, scorers (accuracy/latency/cost), and the
+  `run_golden` harness. Each case pins `prompt_id` + `prompt_version` so a
+  past result can be reproduced; version mismatches are flagged.
+
+Golden cases live in `golden/*.json` (ticket-summary + chat). The regression
+script scores accuracy, latency, and cost:
+
+```powershell
+uv run python scripts/prompt_regression.py --mock   # deterministic, no API key
+uv run python scripts/prompt_regression.py          # real LLM (needs ATLAS_LLM_*)
+uv run python scripts/prompt_regression.py --min-accuracy 0.8 --report report.json
+```
+
+`tests/test_prompt_regression.py` runs the golden set against canned
+completions in the normal test run, so the harness is always exercised.
+
 ## Web client
 
 `web/` is a Vite + React + TypeScript app with Tailwind CSS design tokens
@@ -226,3 +251,4 @@ the coming days. Each module has an obvious home for the code it will hold.
 | 7   | Chat panel: controlled input, optimistic send + rollback, `useChat` hook, tests |
 | 8   | Full-stack slice: OpenAPI typed client, TanStack Query, SSE streaming chat with stop/retry |
 | 9   | Production front end: routing + auth guard + lazy routes, a11y/coverage/bundle gates, single-image compose |
+| 10  | Versioned prompt library + golden-set regression (accuracy/latency/cost) |
