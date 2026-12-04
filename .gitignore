@@ -235,3 +235,5 @@ web/.vite/
 *.local
 
 web/coverage/
+
+.atlas_vectors/

@@ -42,5 +42,12 @@ class Settings(BaseSettings):
     llm_output_cost_per_1k_tokens: float = Field(default=0.0006, ge=0)
     llm_telemetry_path: str | None = None
 
+    # RAG / vector store
+    vector_db_path: str = ".atlas_vectors"
+    rag_top_k: int = Field(default=4, ge=1, le=20)
+    rag_min_score: float = Field(default=0.25, ge=0.0, le=1.0)
+    # "hash" = deterministic offline embedder; "onnx" = Chroma's MiniLM (downloads on first use)
+    rag_embedding: Literal["hash", "onnx"] = "hash"
+
     # API / CORS (comma-separated origins allowed to call the service)
     cors_origins: str = "http://localhost:5173,http://localhost:4173"

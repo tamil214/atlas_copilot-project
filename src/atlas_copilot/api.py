@@ -6,6 +6,7 @@ Endpoints:
 - ``GET  /documents``   — list documents from the most recent corpus.
 - ``POST /summarize``   — schema-validated LLM ticket summary.
 - ``POST /chat/stream`` — SSE-streamed free-text chat answer.
+- ``POST /ask``         — grounded RAG answer with citations.
 - ``GET  /telemetry``   — recorded LLM token/cost telemetry.
 
 Concurrency is bounded by ``_ingest_semaphore`` so a burst of requests
@@ -36,6 +37,8 @@ from atlas_copilot.llm import (
     ticket_summary_prompt,
 )
 from atlas_copilot.models import Corpus
+from atlas_copilot.rag import RAGPipeline, VectorStore
+from atlas_copilot.rag.embeddings import HashEmbeddingFunction
 
 
 class _State:
@@ -48,7 +51,10 @@ class _State:
         self.telemetry = TelemetryStore(self.settings.llm_telemetry_path)
         self.llm_http_client: httpx.AsyncClient | None = None
         self.llm_client: LLMClient | None = None
+        embedding = HashEmbeddingFunction() if self.settings.rag_embedding == "hash" else None
+        self.vector_store = VectorStore(self.settings.vector_db_path, embedding_function=embedding)
         self._configure_llm()
+        self.rag_pipeline = RAGPipeline(self.vector_store, self.llm_client, self.settings)
 
     def _configure_llm(self) -> None:
         if self.settings.llm_provider == "disabled":
@@ -146,6 +152,27 @@ class ChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=2000)
 
 
+class AskRequest(BaseModel):
+    """A question to answer from the ingested corpus."""
+
+    question: str = Field(min_length=1, max_length=2000)
+
+
+class CitationOut(BaseModel):
+    document_id: str
+    document_title: str
+    source_uri: str
+    chunk_id: str
+    score: float
+
+
+class AskResponse(BaseModel):
+    answer: str
+    citations: list[CitationOut]
+    grounded: bool
+    top_score: float
+
+
 # --- Endpoints ---
 
 
@@ -173,6 +200,8 @@ async def ingest(req: IngestRequest) -> IngestResponse:
         )
 
     state.corpus = report.corpus
+    # Index the new corpus into the vector store (sync Chroma work → thread).
+    await asyncio.to_thread(state.rag_pipeline.index_corpus, state.corpus)
     return IngestResponse(
         loaded=report.loaded,
         skipped=report.skipped,
@@ -277,6 +306,32 @@ async def chat_stream(req: ChatRequest, request: Request) -> StreamingResponse:
             "X-Accel-Buffering": "no",
             "Connection": "keep-alive",
         },
+    )
+
+
+@app.post("/ask", response_model=AskResponse)
+async def ask(req: AskRequest) -> AskResponse:
+    """Answer a question from the corpus with inline citations.
+
+    Retrieval is synchronous Chroma work (offloaded to a thread); generation
+    uses the configured LLM when available, else an extractive fallback.
+    """
+    state: _State = app.state.atlas
+    result = await state.rag_pipeline.ask(req.question)
+    return AskResponse(
+        answer=result.answer,
+        citations=[
+            CitationOut(
+                document_id=c.document_id,
+                document_title=c.document_title,
+                source_uri=c.source_uri,
+                chunk_id=c.chunk_id,
+                score=round(c.score, 4),
+            )
+            for c in result.citations
+        ],
+        grounded=result.grounded,
+        top_score=round(result.top_score, 4),
     )
 
 

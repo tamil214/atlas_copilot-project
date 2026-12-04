@@ -109,6 +109,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/ask": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask
+         * @description Answer a question from the corpus with inline citations.
+         *
+         *     Retrieval is synchronous Chroma work (offloaded to a thread); generation
+         *     uses the configured LLM when available, else an extractive fallback.
+         */
+        post: operations["ask_ask_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/telemetry": {
         parameters: {
             query?: never;
@@ -134,12 +157,44 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         /**
+         * AskRequest
+         * @description A question to answer from the ingested corpus.
+         */
+        AskRequest: {
+            /** Question */
+            question: string;
+        };
+        /** AskResponse */
+        AskResponse: {
+            /** Answer */
+            answer: string;
+            /** Citations */
+            citations: components["schemas"]["CitationOut"][];
+            /** Grounded */
+            grounded: boolean;
+            /** Top Score */
+            top_score: number;
+        };
+        /**
          * ChatRequest
          * @description A single user chat message for the streaming endpoint.
          */
         ChatRequest: {
             /** Message */
             message: string;
+        };
+        /** CitationOut */
+        CitationOut: {
+            /** Document Id */
+            document_id: string;
+            /** Document Title */
+            document_title: string;
+            /** Source Uri */
+            source_uri: string;
+            /** Chunk Id */
+            chunk_id: string;
+            /** Score */
+            score: number;
         };
         /** DocumentSummary */
         DocumentSummary: {
@@ -427,6 +482,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ask_ask_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AskRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AskResponse"];
                 };
             };
             /** @description Validation Error */

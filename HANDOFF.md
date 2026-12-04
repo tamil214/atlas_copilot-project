@@ -9,7 +9,7 @@
 - **Program**: Python to Agentic AI — Evolving Project, day-by-day handbook in `docs/` (gitignored, docx files).
 - **Learning guides**: `learning-guides/day-XX-*.md` — committed, updated every day to match implementation, each ends with a full source listing (§16).
 
-## Status — Days 1–10 COMPLETE (all committed + pushed)
+## Status — Days 1–11 COMPLETE (all committed + pushed)
 
 | Day | Milestone | Commit |
 |-----|-----------|--------|
@@ -22,7 +22,8 @@
 | 7 | Chat panel: controlled input, optimistic send + rollback, `useChat` hook, 31 web tests | (this commit) |
 | 8 | Full-stack slice: OpenAPI typed client, TanStack Query, SSE streaming chat w/ stop/retry, 66 py + 43 web tests | `aa9cb9b` |
 | 9 | Production front end: routing + auth guard + lazy routes, a11y/coverage/bundle gates, single-image compose, 66 py + 53 web tests | `0fbb350` |
-| 10 | Versioned prompt library + golden-set regression (accuracy/latency/cost), 78 py tests | (this commit) |
+| 10 | Versioned prompt library + golden-set regression (accuracy/latency/cost), 78 py tests | `f1e0efd` |
+| 11 | RAG: chunking + embeddings + Chroma, `/ask` with citations, grounded chat UI, 88 py + 57 web tests | (this commit) |
 
 Latest commit on `main`; working tree clean after each day.
 
@@ -32,7 +33,7 @@ Latest commit on `main`; working tree clean after each day.
 2. Implement the day per the handbook.
 3. Update `README.md` + the day's learning guide to match the code (add §16 source listing).
 4. Run gates:
-   - Python (repo root): `uv run ruff check . && uv run ruff format --check . && uv run mypy && uv run pytest` (78 tests, ≥80% coverage)
+   - Python (repo root): `uv run ruff check . && uv run ruff format --check . && uv run mypy && uv run pytest` (88 tests, ≥80% coverage)
    - Web (`web/`): `npm run check` (lint + 53 tests + build + bundle budget) and `npm run test:coverage` (v8 thresholds)
 5. Create assignment zip at `D:\Agentic AI Learnings\atlas_copilot\Atlas_Copilot_DayNN.zip` — same layout as Days 1–6: project files + `web/` (exclude `node_modules/`, `dist/`, `.env`, `docs/`, `learning-guides/`).
 6. `git add` only implementation files + README + that day's guide → commit → `git push`.
@@ -50,9 +51,10 @@ Latest commit on `main`; working tree clean after each day.
 - **Full-stack run**: `uv run uvicorn atlas_copilot.api:app --reload` (:8000) + `cd web; npm run dev` (:5173). CORS via `ATLAS_CORS_ORIGINS`; web base URL via `VITE_ATLAS_API_URL`.
 - **Day 9 packaging**: `web/dist` is served by FastAPI when present (SPA fallback); multi-stage `Dockerfile` + `docker-compose.yml` deploy client+API as one service on :8000. Auth is demo bearer-token (localStorage) — API doesn't validate it yet.
 - **Day 10 prompts**: `src/atlas_copilot/prompts/` is the versioned prompt library; golden sets in `golden/*.json`; regression via `uv run python scripts/prompt_regression.py --mock` (deterministic) or without `--mock` (real LLM).
+- **Day 11 RAG**: `src/atlas_copilot/rag/` (chunking/embeddings/store/pipeline); `POST /ask` returns `{answer, citations, grounded, top_score}`; `/ingest` re-indexes. Embedding: `ATLAS_RAG_EMBEDDING=hash` (default, offline) or `onnx` (MiniLM, downloads). Vector DB at `ATLAS_VECTOR_DB_PATH` (default `.atlas_vectors/`, gitignored). Chroma 1.x embedding functions need `__call__(input)`, `embed_query`, `embed_documents`, `name()`, `is_legacy()`, `default_space`.
 - **PowerShell file edits**: `Set-Content` without `-Encoding utf8` corrupts non-ASCII (em-dashes, ≥) — prefer the edit tools or specify UTF-8.
 
 ## Next up
 
-- **Day 11**: per the Day 10 handbook's closing direction — likely RAG/retrieval or the next module topic; handbook docx will be in `docs/`.
-- Day 10 guide exercises (optional): add prompt V2 + compare, expand golden set, latency/cost budgets, citation-scored chat cases, holdout set, prompt diff report.
+- **Day 12**: per the Day 11 handbook's closing direction — likely agents/tool-use or the next module topic; handbook docx will be in `docs/`.
+- Day 11 guide exercises (optional): metadata filtering, hybrid retrieval, re-ranking, chunk-size sweep, citation click-through, streaming grounded answers, incremental indexing.

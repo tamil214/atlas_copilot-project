@@ -12,7 +12,10 @@ two halves — a typed, cached API client and an SSE-streamed chat answer;
 Day 9 ships it: routing with an auth guard and lazy routes, coverage/a11y/
 bundle-budget gates, and a single-image container that serves client + API;
 Day 10 starts the LLM-engineering week — prompts become a versioned,
-templated library measured by a golden-set regression.
+templated library measured by a golden-set regression; Day 11 gives Atlas
+Copilot its knowledge — a RAG pipeline (chunk → embed → Chroma → retrieve →
+generate) behind `POST /ask` with inline citations, surfaced in the chat
+panel.
 
 ## Prerequisites
 
@@ -101,6 +104,8 @@ print(report.loaded, report.skipped, report.quality_issues)
 - `POST /summarize` — summarize a ticket via the LLM (`{"ticket_id": "T-1"}`)
 - `POST /chat/stream` — SSE-streamed free-text chat answer (`{"message": "..."}`;
   events: `status`, `token`, `done`, `error`)
+- `POST /ask` — grounded RAG answer with citations (`{"question": "..."}` →
+  `{answer, citations, grounded, top_score}`; Day 11)
 - `GET /telemetry` — recorded LLM token/cost telemetry
 - `GET /*` — serves the built React client (`web/dist`) with an SPA fallback
   when the bundle exists (production packaging; API routes always win)
@@ -143,6 +148,21 @@ uv run python scripts/prompt_regression.py --min-accuracy 0.8 --report report.js
 
 `tests/test_prompt_regression.py` runs the golden set against canned
 completions in the normal test run, so the harness is always exercised.
+
+## Retrieval-augmented generation (Day 11)
+
+`src/atlas_copilot/rag/` grounds answers in the ingested corpus:
+
+- `chunking.py` — splits documents into overlapping chunks on paragraph/sentence boundaries.
+- `embeddings.py` — `HashEmbeddingFunction` (deterministic, offline) or Chroma's ONNX MiniLM (`ATLAS_RAG_EMBEDDING=onnx`).
+- `store.py` — Chroma vector store (persistent at `ATLAS_VECTOR_DB_PATH`, default `.atlas_vectors/`).
+- `pipeline.py` — `RAGPipeline`: index the corpus, retrieve top-k, augment a versioned prompt, generate, cite.
+
+`POST /ask` returns `{answer, citations, grounded, top_score}`; when retrieval
+scores below `ATLAS_RAG_MIN_SCORE` it returns an honest no-answer. `/ingest`
+re-indexes the corpus automatically. The chat page shows grounded answers
+with clickable sources (`GroundedChatPanel`) alongside the free-text
+streaming chat.
 
 ## Web client
 
@@ -252,3 +272,4 @@ the coming days. Each module has an obvious home for the code it will hold.
 | 8   | Full-stack slice: OpenAPI typed client, TanStack Query, SSE streaming chat with stop/retry |
 | 9   | Production front end: routing + auth guard + lazy routes, a11y/coverage/bundle gates, single-image compose |
 | 10  | Versioned prompt library + golden-set regression (accuracy/latency/cost) |
+| 11  | RAG: chunking + embeddings + Chroma, `/ask` with citations, grounded chat UI |
