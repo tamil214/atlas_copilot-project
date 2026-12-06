@@ -65,3 +65,20 @@ RAG_ANSWER_USER_V1 = register(
         ),
     )
 )
+
+# v2 adds a conversation-history slot for the LCEL pipeline (Day 13).
+RAG_ANSWER_USER_V2 = register(
+    Prompt(
+        id="rag_answer_user",
+        version="2.0.0",
+        description="User-turn template for a grounded RAG question with history.",
+        template=(
+            "Conversation so far:\n"
+            "{history}\n\n"
+            "Context passages:\n"
+            "{context}\n\n"
+            "Question: {question}\n\n"
+            "Answer using only the context above, citing document IDs:"
+        ),
+    )
+)

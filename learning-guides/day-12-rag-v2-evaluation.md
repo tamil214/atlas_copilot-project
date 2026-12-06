@@ -168,8 +168,12 @@ def hybrid_search(vector_results, chunks, query, *, k=4, alpha=0.6):
 
 ```python
 where = {"document_id": {"$in": allowed_document_ids}} if allowed_document_ids else None
-results = await asyncio.to_thread(self._store.search, rewritten, k=k*3, where=where)
-allowed_chunks = [c for c in self._chunks if c.document_id in allowed_document_ids] if allowed_document_ids else self._chunks
+results = await asyncio.to_thread(self._store.search, rewritten, k=k * 3, where=where)
+allowed_chunks = (
+    [c for c in self._chunks if c.document_id in allowed_document_ids]
+    if allowed_document_ids
+    else self._chunks
+)
 ```
 
 ---
@@ -471,9 +475,7 @@ async def run_eval(pipeline: RAGPipeline, cases: list[EvalCase]) -> EvalReport:
             len(retrieved_set & relevant) / len(retrieved_set) if retrieved_set else 0.0
         )
         # Context recall: fraction of relevant docs that were retrieved.
-        context_recall = (
-            len(retrieved_set & relevant) / len(relevant) if relevant else 0.0
-        )
+        context_recall = len(retrieved_set & relevant) / len(relevant) if relevant else 0.0
         answer_relevance = score_answer(result.answer, case.answer_keywords)
         # Faithfulness: grounded answers that mention at least one keyword.
         faithfulness = answer_relevance if result.grounded else 0.0
@@ -954,24 +956,20 @@ class TestEvalReport:
 ### File: `src/atlas_copilot/rag/pipeline.py` (Day 12: `allowed_document_ids`)
 
 ```python
-    async def ask(
-        self,
-        question: str,
-        *,
-        allowed_document_ids: list[str] | None = None,
-    ) -> AskResult:
-        """Answer ``question`` from the corpus with citations.
+async def ask(
+    self,
+    question: str,
+    *,
+    allowed_document_ids: list[str] | None = None,
+) -> AskResult:
+    """Answer ``question`` from the corpus with citations.
 
-        ``allowed_document_ids`` scopes retrieval for access control.
-        """
-        k = self._settings.rag_top_k
-        where = (
-            {"document_id": {"$in": allowed_document_ids}}
-            if allowed_document_ids
-            else None
-        )
-        results = await asyncio.to_thread(self._store.search, question, k=k, where=where)
-        ...
+    ``allowed_document_ids`` scopes retrieval for access control.
+    """
+    k = self._settings.rag_top_k
+    where = {"document_id": {"$in": allowed_document_ids}} if allowed_document_ids else None
+    results = await asyncio.to_thread(self._store.search, question, k=k, where=where)
+    ...
 ```
 
 ### Build & verify commands

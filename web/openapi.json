@@ -201,6 +201,43 @@
         }
       }
     },
+    "/ask/stream": {
+      "post": {
+        "summary": "Ask Stream",
+        "description": "Stream a grounded RAG answer as Server-Sent Events (Day 13).\n\nEvent types: ``token`` (answer text), ``done`` (grounded + citations +\ntop_score). The LCEL chain's output is streamed end to end into the UI.",
+        "operationId": "ask_stream_ask_stream_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AskRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/telemetry": {
       "get": {
         "summary": "List Telemetry",
@@ -234,6 +271,18 @@
             "maxLength": 2000,
             "minLength": 1,
             "title": "Question"
+          },
+          "session_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session Id"
           }
         },
         "type": "object",

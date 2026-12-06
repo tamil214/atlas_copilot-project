@@ -38,6 +38,7 @@ class RAGPipelineV2(RAGPipeline):
         question: str,
         *,
         allowed_document_ids: list[str] | None = None,
+        session_id: str | None = None,
     ) -> AskResult:
         """Answer with v2 retrieval: rewrite → hybrid → rerank → generate."""
         k = self._settings.rag_top_k

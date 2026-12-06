@@ -8,27 +8,27 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function mockAskResponse(body: unknown, status = 200) {
+function sseFrame(event: string, data: unknown): string {
+  return `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
+}
+
+function mockAskStream(frames: string, status = 200) {
   vi.stubGlobal(
     "fetch",
     vi.fn(async () =>
-      new Response(JSON.stringify(body), {
+      new Response(frames, {
         status,
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "text/event-stream" },
       }),
     ),
   );
 }
 
-describe("GroundedChatPanel", () => {
-  test("shows the empty state initially", () => {
-    render(<GroundedChatPanel />);
-    expect(screen.getByText("Ask about the knowledge base")).toBeInTheDocument();
-  });
-
-  test("sends a question and renders the answer with citations", async () => {
-    mockAskResponse({
-      answer: "Renew the VPN certificate monthly [DOC-1].",
+function groundedStream(): string {
+  return (
+    sseFrame("token", { text: "Renew the VPN certificate monthly [DOC-1]." }) +
+    sseFrame("done", {
+      grounded: true,
       citations: [
         {
           document_id: "DOC-1",
@@ -38,9 +38,20 @@ describe("GroundedChatPanel", () => {
           score: 0.9,
         },
       ],
-      grounded: true,
       top_score: 0.9,
-    });
+      answer: "Renew the VPN certificate monthly [DOC-1].",
+    })
+  );
+}
+
+describe("GroundedChatPanel", () => {
+  test("shows the empty state initially", () => {
+    render(<GroundedChatPanel />);
+    expect(screen.getByText("Ask about the knowledge base")).toBeInTheDocument();
+  });
+
+  test("streams a question and renders the answer with citations", async () => {
+    mockAskStream(groundedStream());
     const user = userEvent.setup();
     render(<GroundedChatPanel />);
 
@@ -52,12 +63,10 @@ describe("GroundedChatPanel", () => {
   });
 
   test("shows the no-answer state when not grounded", async () => {
-    mockAskResponse({
-      answer: "I couldn't find relevant information in the knowledge base.",
-      citations: [],
-      grounded: false,
-      top_score: 0.1,
-    });
+    mockAskStream(
+      sseFrame("token", { text: "I couldn't find relevant information." }) +
+        sseFrame("done", { grounded: false, citations: [], top_score: 0.1 }),
+    );
     const user = userEvent.setup();
     render(<GroundedChatPanel />);
 
@@ -69,7 +78,7 @@ describe("GroundedChatPanel", () => {
   });
 
   test("shows an error and rolls back on failure", async () => {
-    mockAskResponse({ detail: "boom" }, 500);
+    mockAskStream("", 500);
     const user = userEvent.setup();
     render(<GroundedChatPanel />);
 

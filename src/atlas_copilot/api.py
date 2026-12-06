@@ -36,9 +36,11 @@ from atlas_copilot.llm import (
     TicketSummary,
     ticket_summary_prompt,
 )
+from atlas_copilot.memory import ConversationMemory
 from atlas_copilot.models import Corpus
-from atlas_copilot.rag import RAGPipeline, VectorStore
+from atlas_copilot.rag import VectorStore
 from atlas_copilot.rag.embeddings import HashEmbeddingFunction
+from atlas_copilot.rag.lcel import LCELRAGPipeline
 
 
 class _State:
@@ -54,7 +56,10 @@ class _State:
         embedding = HashEmbeddingFunction() if self.settings.rag_embedding == "hash" else None
         self.vector_store = VectorStore(self.settings.vector_db_path, embedding_function=embedding)
         self._configure_llm()
-        self.rag_pipeline = RAGPipeline(self.vector_store, self.llm_client, self.settings)
+        self.memory = ConversationMemory()
+        self.rag_pipeline = LCELRAGPipeline(
+            self.vector_store, self.llm_client, self.settings, memory=self.memory
+        )
 
     def _configure_llm(self) -> None:
         if self.settings.llm_provider == "disabled":
@@ -156,6 +161,7 @@ class AskRequest(BaseModel):
     """A question to answer from the ingested corpus."""
 
     question: str = Field(min_length=1, max_length=2000)
+    session_id: str | None = Field(default=None, max_length=64)
 
 
 class CitationOut(BaseModel):
@@ -317,7 +323,7 @@ async def ask(req: AskRequest) -> AskResponse:
     uses the configured LLM when available, else an extractive fallback.
     """
     state: _State = app.state.atlas
-    result = await state.rag_pipeline.ask(req.question)
+    result = await state.rag_pipeline.ask(req.question, session_id=req.session_id)
     return AskResponse(
         answer=result.answer,
         citations=[
@@ -332,6 +338,42 @@ async def ask(req: AskRequest) -> AskResponse:
         ],
         grounded=result.grounded,
         top_score=round(result.top_score, 4),
+    )
+
+
+@app.post("/ask/stream")
+async def ask_stream(req: AskRequest, request: Request) -> StreamingResponse:
+    """Stream a grounded RAG answer as Server-Sent Events (Day 13).
+
+    Event types: ``token`` (answer text), ``done`` (grounded + citations +
+    top_score). The LCEL chain's output is streamed end to end into the UI.
+    """
+    state: _State = app.state.atlas
+
+    async def events() -> AsyncIterator[str]:
+        try:
+            async for event in state.rag_pipeline.ask_stream(
+                req.question, session_id=req.session_id
+            ):
+                if await request.is_disconnected():
+                    yield _sse("status", {"stage": "stopped"})
+                    return
+                yield _sse(str(event["type"]), {k: v for k, v in event.items() if k != "type"})
+        except LLMTimeoutError as exc:
+            yield _sse("error", {"kind": "timeout", "message": str(exc)})
+        except LLMCostCapExceededError as exc:
+            yield _sse("error", {"kind": "cost_cap", "message": str(exc)})
+        except LLMError as exc:
+            yield _sse("error", {"kind": "provider", "message": str(exc)})
+
+    return StreamingResponse(
+        events(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "X-Accel-Buffering": "no",
+            "Connection": "keep-alive",
+        },
     )
 
 

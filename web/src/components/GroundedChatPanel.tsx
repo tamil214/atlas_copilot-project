@@ -35,6 +35,9 @@ export function GroundedChatPanel({ title = "Grounded Q&A" }: { title?: string }
         ) : (
           messages.map((message) => (
             <div key={message.id}>
+              {message.role === "assistant" && message.streaming && message.content.length === 0 ? (
+                <Skeleton className="h-10 w-2/3" />
+              ) : null}
               <MessageBubble
                 role={message.role}
                 content={message.content}
@@ -56,7 +59,7 @@ export function GroundedChatPanel({ title = "Grounded Q&A" }: { title?: string }
                   ))}
                 </div>
               ) : null}
-              {message.role === "assistant" && !message.grounded ? (
+              {message.role === "assistant" && !message.grounded && !message.streaming ? (
                 <p className="text-xs text-gray-400 -mt-2 mb-3 ml-1">
                   Not grounded in the corpus — no matching sources.
                 </p>
@@ -64,7 +67,6 @@ export function GroundedChatPanel({ title = "Grounded Q&A" }: { title?: string }
             </div>
           ))
         )}
-        {isLoading ? <Skeleton className="h-10 w-2/3" /> : null}
         <div ref={bottomRef} />
       </div>
 

@@ -12,6 +12,53 @@ from atlas_copilot.rag.store import SearchResult
 
 _TOKEN_RE = re.compile(r"[a-z0-9]+")
 
+# Stopwords ignored by keyword scoring so "of"/"the" don't inflate relevance.
+_STOPWORDS = frozenset(
+    [
+        "a",
+        "an",
+        "and",
+        "are",
+        "as",
+        "at",
+        "be",
+        "by",
+        "for",
+        "from",
+        "has",
+        "have",
+        "how",
+        "i",
+        "in",
+        "is",
+        "it",
+        "its",
+        "of",
+        "on",
+        "or",
+        "that",
+        "the",
+        "their",
+        "there",
+        "these",
+        "they",
+        "this",
+        "to",
+        "was",
+        "we",
+        "what",
+        "when",
+        "where",
+        "which",
+        "who",
+        "why",
+        "will",
+        "with",
+        "you",
+        "your",
+    ]
+)
+
 # Small synonym map for query rewriting (deterministic, offline).
 _SYNONYMS: dict[str, list[str]] = {
     "password": ["reset", "login", "credential"],
@@ -38,12 +85,16 @@ def rewrite_query(question: str) -> str:
     return f"{question} {' '.join(sorted(set(extra)))}"
 
 
+def _content_tokens(text: str) -> set[str]:
+    return {t for t in _TOKEN_RE.findall(text.lower()) if t not in _STOPWORDS}
+
+
 def keyword_score(text: str, query: str) -> float:
     """Normalized token-overlap score between a chunk and the query."""
-    query_tokens = set(_TOKEN_RE.findall(query.lower()))
+    query_tokens = _content_tokens(query)
     if not query_tokens:
         return 0.0
-    text_tokens = set(_TOKEN_RE.findall(text.lower()))
+    text_tokens = _content_tokens(text)
     overlap = len(query_tokens & text_tokens)
     return overlap / len(query_tokens)
 

@@ -50,6 +50,137 @@ function parseSseFrame(frame: string): ChatStreamEvent | null {
   }
 }
 
+export interface AskCitation {
+  document_id: string;
+  document_title: string;
+  source_uri: string;
+  chunk_id: string;
+  score: number;
+}
+
+/** Events emitted by the backend's SSE ``/ask/stream`` endpoint (Day 13). */
+export type AskStreamEvent =
+  | { type: "status"; stage: string }
+  | { type: "token"; text: string }
+  | {
+      type: "done";
+      grounded: boolean;
+      citations: AskCitation[];
+      top_score: number;
+      answer?: string;
+    }
+  | { type: "error"; kind: string; message: string };
+
+export interface StreamAskOptions {
+  signal?: AbortSignal;
+  sessionId?: string;
+  onEvent: (event: AskStreamEvent) => void;
+}
+
+function parseAskSseFrame(frame: string): AskStreamEvent | null {
+  let event = "message";
+  let data = "";
+  for (const line of frame.split("\n")) {
+    if (line.startsWith("event:")) {
+      event = line.slice("event:".length).trim();
+    } else if (line.startsWith("data:")) {
+      data += line.slice("data:".length).trim();
+    }
+  }
+  if (!data) {
+    return null;
+  }
+  try {
+    const payload = JSON.parse(data) as Record<string, unknown>;
+    switch (event) {
+      case "status":
+        return { type: "status", stage: String(payload.stage ?? "") };
+      case "token":
+        return { type: "token", text: String(payload.text ?? "") };
+      case "done":
+        return {
+          type: "done",
+          grounded: Boolean(payload.grounded),
+          citations: Array.isArray(payload.citations)
+            ? (payload.citations as AskCitation[])
+            : [],
+          top_score: Number(payload.top_score ?? 0),
+          answer: payload.answer === undefined ? undefined : String(payload.answer),
+        };
+      case "error":
+        return {
+          type: "error",
+          kind: String(payload.kind ?? "unknown"),
+          message: String(payload.message ?? "Stream failed"),
+        };
+      default:
+        return null;
+    }
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * POST a question to ``/ask/stream`` and dispatch SSE events as they arrive.
+ * Throws {@link ApiError} for HTTP (4xx/5xx) and network failures.
+ */
+export async function streamAsk(question: string, options: StreamAskOptions): Promise<void> {
+  const { signal, sessionId, onEvent } = options;
+  const token = getToken();
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE_URL}/ask/stream`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "text/event-stream",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify({ question, session_id: sessionId ?? null }),
+      signal,
+    });
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "AbortError") {
+      throw error;
+    }
+    throw new ApiError("network", "Network error — is the API running?");
+  }
+
+  if (!response.ok) {
+    throw new ApiError(
+      "http",
+      `Ask request failed with status ${response.status}`,
+      response.status,
+    );
+  }
+  if (!response.body) {
+    throw new ApiError("network", "Streaming response has no body");
+  }
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) {
+      break;
+    }
+    buffer += decoder.decode(value, { stream: true });
+    let boundary = buffer.indexOf("\n\n");
+    while (boundary >= 0) {
+      const frame = buffer.slice(0, boundary);
+      buffer = buffer.slice(boundary + 2);
+      const event = parseAskSseFrame(frame);
+      if (event) {
+        onEvent(event);
+      }
+      boundary = buffer.indexOf("\n\n");
+    }
+  }
+}
+
 /**
  * POST a chat message to ``/chat/stream`` and dispatch SSE events as they
  * arrive. Throws {@link ApiError} for HTTP (4xx/5xx) and network failures;

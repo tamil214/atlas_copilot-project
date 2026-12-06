@@ -17,7 +17,9 @@ Copilot its knowledge — a RAG pipeline (chunk → embed → Chroma → retriev
 generate) behind `POST /ask` with inline citations, surfaced in the chat
 panel; Day 12 replaces intuition with evidence — an evaluation harness
 scores retrieval and answer quality, and RAG v2 (hybrid retrieval,
-reranking, query rewriting) ships only with a measured lift over v1.
+reranking, query rewriting) ships only with a measured lift over v1;
+Day 13 refactors the pipeline onto LangChain LCEL runnables with
+conversational memory, SSE-streamed answers, and LangSmith tracing.
 
 ## Prerequisites
 
@@ -184,6 +186,25 @@ measured against the v1 baseline:
 Access control is enforced in retrieval: `ask(..., allowed_document_ids=...)`
 scopes both vector and keyword search to permitted documents.
 
+## LCEL pipeline, memory & tracing (Day 13)
+
+`src/atlas_copilot/rag/lcel.py` (`LCELRAGPipeline`) expresses the RAG loop as
+composable LangChain runnables — retriever → `ChatPromptTemplate` →
+`AtlasChatModel` → `StrOutputParser`, combined with `RunnableParallel` so
+retrieval metadata (citations) survives to the final `AskResult`.
+`AtlasChatModel` (`llm/chat_model.py`) adapts our reliable `LLMClient` (retries,
+cost cap, telemetry) as a `BaseChatModel`, so the framework adds composition
+and tracing without bypassing our guards.
+
+- **Memory** — `memory.py` `ConversationMemory` keeps a bounded per-session
+  history; `ask(..., session_id=...)` injects it into the prompt.
+- **Streaming** — `POST /ask/stream` SSE-streams tokens then a `done` event
+  with citations; the grounded chat panel consumes it live.
+- **Tracing** — set `LANGCHAIN_TRACING_V2=true`, `LANGCHAIN_API_KEY`, and
+  `LANGCHAIN_PROJECT` to send every runnable step to LangSmith.
+- **Parity** — `tests/test_lcel.py` proves the refactor reproduces the v2
+  eval scores exactly.
+
 ## Web client
 
 `web/` is a Vite + React + TypeScript app with Tailwind CSS design tokens
@@ -294,3 +315,4 @@ the coming days. Each module has an obvious home for the code it will hold.
 | 10  | Versioned prompt library + golden-set regression (accuracy/latency/cost) |
 | 11  | RAG: chunking + embeddings + Chroma, `/ask` with citations, grounded chat UI |
 | 12  | RAG v2: eval harness + hybrid retrieval + reranking + query rewriting + access control, eval report |
+| 13  | LCEL refactor + conversational memory + `/ask/stream` SSE + LangSmith tracing, eval parity |

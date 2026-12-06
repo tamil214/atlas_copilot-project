@@ -55,10 +55,13 @@ class RAGPipeline:
         question: str,
         *,
         allowed_document_ids: list[str] | None = None,
+        session_id: str | None = None,
     ) -> AskResult:
         """Answer ``question`` from the corpus with citations.
 
         ``allowed_document_ids`` scopes retrieval for access control.
+        ``session_id`` is accepted for interface parity with the LCEL
+        pipeline (memory is only used there).
         """
         k = self._settings.rag_top_k
         where = {"document_id": {"$in": allowed_document_ids}} if allowed_document_ids else None
