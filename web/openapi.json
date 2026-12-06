@@ -238,6 +238,82 @@
         }
       }
     },
+    "/agent": {
+      "post": {
+        "summary": "Agent",
+        "description": "Run the bounded ReAct agent and return its answer + decision log.",
+        "operationId": "agent_agent_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/agent/stream": {
+      "post": {
+        "summary": "Agent Stream",
+        "description": "Stream the agent's reasoning trace as SSE, then the final answer.",
+        "operationId": "agent_stream_agent_stream_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/telemetry": {
       "get": {
         "summary": "List Telemetry",
@@ -264,6 +340,109 @@
   },
   "components": {
     "schemas": {
+      "AgentRequest": {
+        "properties": {
+          "question": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Question"
+          },
+          "max_steps": {
+            "type": "integer",
+            "maximum": 20.0,
+            "minimum": 1.0,
+            "title": "Max Steps",
+            "default": 6
+          }
+        },
+        "type": "object",
+        "required": [
+          "question"
+        ],
+        "title": "AgentRequest",
+        "description": "A question for the bounded ReAct agent."
+      },
+      "AgentResponse": {
+        "properties": {
+          "answer": {
+            "type": "string",
+            "title": "Answer"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/AgentStepOut"
+            },
+            "type": "array",
+            "title": "Steps"
+          },
+          "terminated_reason": {
+            "type": "string",
+            "title": "Terminated Reason"
+          },
+          "llm_calls": {
+            "type": "integer",
+            "title": "Llm Calls"
+          },
+          "total_cost_usd": {
+            "type": "number",
+            "title": "Total Cost Usd"
+          }
+        },
+        "type": "object",
+        "required": [
+          "answer",
+          "steps",
+          "terminated_reason",
+          "llm_calls",
+          "total_cost_usd"
+        ],
+        "title": "AgentResponse"
+      },
+      "AgentStepOut": {
+        "properties": {
+          "step": {
+            "type": "integer",
+            "title": "Step"
+          },
+          "thought": {
+            "type": "string",
+            "title": "Thought"
+          },
+          "action": {
+            "type": "string",
+            "title": "Action"
+          },
+          "action_input": {
+            "type": "string",
+            "title": "Action Input"
+          },
+          "observation": {
+            "type": "string",
+            "title": "Observation"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "step",
+          "thought",
+          "action",
+          "action_input",
+          "observation"
+        ],
+        "title": "AgentStepOut"
+      },
       "AskRequest": {
         "properties": {
           "question": {

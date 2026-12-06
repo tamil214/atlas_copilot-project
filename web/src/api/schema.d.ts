@@ -155,6 +155,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/agent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Agent
+         * @description Run the bounded ReAct agent and return its answer + decision log.
+         */
+        post: operations["agent_agent_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agent/stream": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Agent Stream
+         * @description Stream the agent's reasoning trace as SSE, then the final answer.
+         */
+        post: operations["agent_stream_agent_stream_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/telemetry": {
         parameters: {
             query?: never;
@@ -179,6 +219,47 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * AgentRequest
+         * @description A question for the bounded ReAct agent.
+         */
+        AgentRequest: {
+            /** Question */
+            question: string;
+            /**
+             * Max Steps
+             * @default 6
+             */
+            max_steps: number;
+        };
+        /** AgentResponse */
+        AgentResponse: {
+            /** Answer */
+            answer: string;
+            /** Steps */
+            steps: components["schemas"]["AgentStepOut"][];
+            /** Terminated Reason */
+            terminated_reason: string;
+            /** Llm Calls */
+            llm_calls: number;
+            /** Total Cost Usd */
+            total_cost_usd: number;
+        };
+        /** AgentStepOut */
+        AgentStepOut: {
+            /** Step */
+            step: number;
+            /** Thought */
+            thought: string;
+            /** Action */
+            action: string;
+            /** Action Input */
+            action_input: string;
+            /** Observation */
+            observation: string;
+            /** Error */
+            error?: string | null;
+        };
         /**
          * AskRequest
          * @description A question to answer from the ingested corpus.
@@ -563,6 +644,72 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["AskRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    agent_agent_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    agent_stream_agent_stream_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentRequest"];
             };
         };
         responses: {

@@ -9,7 +9,7 @@
 -   **Program**: Python to Agentic AI — Evolving Project, day-by-day handbook in `docs/` (gitignored, docx files).
 -   **Learning guides**: `learning-guides/day-XX-*.md` — committed, updated every day to match implementation, each ends with a full source listing (§16).
 
-## Status — Days 1–13 COMPLETE (all committed + pushed)
+## Status — Days 1–14 COMPLETE (all committed + pushed)
 
 Day
 
@@ -93,6 +93,12 @@ RAG v2: eval harness + hybrid retrieval + reranking + query rewriting + access c
 
 LCEL refactor + conversational memory + `/ask/stream` SSE + LangSmith tracing, eval parity, 106 py + 57 web tests
 
+`2f4c480`
+
+14
+
+Bounded ReAct agent: 3 tools, step budget + cost guard + decision log, `/agent` + live trace UI, 120 py + 60 web tests
+
 (this commit)
 
 Latest commit on `main`; working tree clean after each day.
@@ -103,8 +109,8 @@ Latest commit on `main`; working tree clean after each day.
 2.  Implement the day per the handbook.
 3.  Update `README.md` + the day's learning guide to match the code (add §16 source listing).
 4.  Run gates:
-    -   Python (repo root): `uv run ruff check . && uv run ruff format --check . && uv run mypy && uv run pytest` (106 tests, ≥80% coverage)
-    -   Web (`web/`): `npm.cmd run check` (lint + 57 tests + build + bundle budget) and `npm.cmd run test:coverage` (v8 thresholds). Use `npm.cmd`, not `npm` (ps1 blocked).
+    -   Python (repo root): `uv run ruff check . && uv run ruff format --check . && uv run mypy && uv run pytest` (120 tests, ≥80% coverage)
+    -   Web (`web/`): `npm.cmd run check` (lint + 60 tests + build + bundle budget) and `npm.cmd run test:coverage` (v8 thresholds). Use `npm.cmd`, not `npm` (ps1 blocked).
 5.  Create assignment zip at `D:Agentic AI Learningsatlas_copilotAtlas_Copilot_DayNN.zip` — same layout as Days 1–6: project files + `web/` (exclude `node_modules/`, `dist/`, `.env`, `docs/`, `learning-guides/`).
 6.  `git add` only implementation files + README + that day's guide → commit → `git push`.
 
@@ -124,9 +130,10 @@ Latest commit on `main`; working tree clean after each day.
 -   **Day 11 RAG**: `src/atlas_copilot/rag/` (chunking/embeddings/store/pipeline); `POST /ask` returns `{answer, citations, grounded, top_score}`; `/ingest` re-indexes. Embedding: `ATLAS_RAG_EMBEDDING=hash` (default, offline) or `onnx` (MiniLM, downloads). Vector DB at `ATLAS_VECTOR_DB_PATH` (default `.atlas_vectors/`, gitignored). Chroma 1.x embedding functions need `__call__(input)`, `embed_query`, `embed_documents`, `name()`, `is_legacy()`, `default_space`.
 -   **Day 12 RAG v2**: `rag/eval.py` harness + `eval/rag_eval.json`/`corpus.json`/`report.json`; `rag/retrieval.py` (rewrite/hybrid/rerank) + `rag/pipeline_v2.py`; `scripts/rag_eval.py` prints v1-vs-v2 lift. Access control: `ask(..., allowed_document_ids=...)` filters vector + keyword retrieval. `keyword_score` ignores stopwords.
 -   **Day 13 LCEL**: `rag/lcel.py` `LCELRAGPipeline` (retriever | RunnableParallel(answer, meta) | finalize); `llm/chat_model.py` `AtlasChatModel` adapts `LLMClient` as `BaseChatModel` (langchain-core 1.x: `_identifying_params` is a property, `_astream` yields `AIMessageChunk`); `memory.py` `ConversationMemory` (bounded per-session, only with `session_id`); `POST /ask/stream` SSE + `streamAsk`/`useAsk` streaming. LangSmith: set `LANGCHAIN_TRACING_V2=true` + `LANGCHAIN_API_KEY` + `LANGCHAIN_PROJECT`. Parity: `tests/test_lcel.py::TestEvalParity`. Web `vitest.config.ts` has `testTimeout: 20000` (slow jsdom on this machine).
+-   **Day 14 agent**: `agent/` package — `react.py` `ReActAgent` (Thought/Action/Final Answer parsing, `max_steps` + `max_cost_usd` guard, termination reasons `final_answer`/`max_steps`/`cost_cap`/`llm_error`), `tools.py` `AgentTools` (knowledge_search/ticket_lookup/calculator; calculator is AST-whitelisted, no eval), `models.py` `AgentStep`/`AgentResult`. `POST /agent` + `POST /agent/stream` (SSE `step`/`done`); `AgentTools` rebuilt on `/ingest`. Web: `useAgent` + `AgentPanel` + lazy `/agent` route. `write_to_file` sometimes leaves 0-byte files — verify with `Get-Item` after writing.
 -   **PowerShell file edits**: `Set-Content` without `-Encoding utf8` corrupts non-ASCII (em-dashes, ≥) — prefer the edit tools or specify UTF-8.
 
 ## Next up
 
--   **Day 14**: bounded ReAct agent — hand-written reason-act-observe loop, 3 tools (knowledge search, ticket lookup, calculator), step budget + termination + cost guard + decision log, live reasoning trace in React. Handbook docx is in `docs/`.
--   Day 13 guide exercises (optional): LangSmith trace inspection, memory window tuning, true token streaming, RunnableBranch for ungrounded skip, session isolation.
+-   **Day 15**: per the Day 14 handbook's closing direction — likely multi-agent orchestration, agent evaluation, or the next module topic; handbook docx will be in `docs/`.
+-   Day 14 guide exercises (optional): add a tool, tune budgets, cost-guard mid-run, retry on tool error, parallel tools, trace replay.

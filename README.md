@@ -19,7 +19,10 @@ panel; Day 12 replaces intuition with evidence — an evaluation harness
 scores retrieval and answer quality, and RAG v2 (hybrid retrieval,
 reranking, query rewriting) ships only with a measured lift over v1;
 Day 13 refactors the pipeline onto LangChain LCEL runnables with
-conversational memory, SSE-streamed answers, and LangSmith tracing.
+conversational memory, SSE-streamed answers, and LangSmith tracing;
+Day 14 adds a bounded ReAct agent — a hand-written reason → act → observe
+loop with three tools, a step budget, a cost guard, and a live reasoning
+trace in the React client.
 
 ## Prerequisites
 
@@ -205,6 +208,27 @@ and tracing without bypassing our guards.
 - **Parity** — `tests/test_lcel.py` proves the refactor reproduces the v2
   eval scores exactly.
 
+## Agent v1: bounded ReAct (Day 14)
+
+`src/atlas_copilot/agent/` implements a hand-written ReAct loop — no
+framework — so every failure mode is visible and guarded:
+
+- **Tools** (`agent/tools.py`) — `knowledge_search` (vector store),
+  `ticket_lookup` (corpus tickets), and a safe `calculator` (AST-whitelisted
+  arithmetic, no `eval`).
+- **Loop** (`agent/react.py`) — each turn the LLM emits
+  `Thought/Action/Action Input` or `Final Answer`; the loop parses, executes,
+  and records an `AgentStep` observation.
+- **Bounds** — `max_steps` budget, a `max_cost_usd` guard measured from
+  telemetry, and explicit termination reasons (`final_answer`, `max_steps`,
+  `cost_cap`, `llm_error`).
+- **Decision log** — every step (thought, action, input, observation) is
+  returned and streamed.
+- **API** — `POST /agent` returns the answer + log; `POST /agent/stream`
+  SSE-streams `step` events live, then `done`.
+- **UI** — the `/agent` page (`AgentPanel` + `useAgent`) renders the trace
+  live with the final answer, termination reason, LLM calls, and cost.
+
 ## Web client
 
 `web/` is a Vite + React + TypeScript app with Tailwind CSS design tokens
@@ -316,3 +340,4 @@ the coming days. Each module has an obvious home for the code it will hold.
 | 11  | RAG: chunking + embeddings + Chroma, `/ask` with citations, grounded chat UI |
 | 12  | RAG v2: eval harness + hybrid retrieval + reranking + query rewriting + access control, eval report |
 | 13  | LCEL refactor + conversational memory + `/ask/stream` SSE + LangSmith tracing, eval parity |
+| 14  | Bounded ReAct agent: 3 tools, step budget + cost guard + decision log, `/agent` + live trace UI |

@@ -110,10 +110,12 @@ langchain-core auto-traces every runnable when `LANGCHAIN_TRACING_V2=true` + `LA
 
 ```python
 retriever = RunnableLambda(self._retrieve)
-prompt = ChatPromptTemplate.from_messages([
-    ("system", RAG_ANSWER_SYSTEM_V1.template),
-    ("human", RAG_ANSWER_USER_V2.template),
-])
+prompt = ChatPromptTemplate.from_messages(
+    [
+        ("system", RAG_ANSWER_SYSTEM_V1.template),
+        ("human", RAG_ANSWER_USER_V2.template),
+    ]
+)
 model = AtlasChatModel(llm_client=self._llm_client(), settings=self._settings)
 parser = StrOutputParser()
 chain = (

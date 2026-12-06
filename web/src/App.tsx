@@ -10,15 +10,26 @@ import { HomePage } from "./pages/HomePage";
 import { LoginPage } from "./pages/LoginPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
 
-// The chat route is lazy-loaded so the streaming UI stays out of the main bundle.
+// The chat and agent routes are lazy-loaded to keep them out of the main bundle.
 const LazyChatPage = lazy(() =>
   import("./pages/ChatPage").then((m) => ({ default: m.ChatPage })),
+);
+const LazyAgentPage = lazy(() =>
+  import("./pages/AgentPage").then((m) => ({ default: m.AgentPage })),
 );
 
 function ChatRoute() {
   return (
     <Suspense fallback={<Skeleton className="h-64 w-full" />}>
       <LazyChatPage />
+    </Suspense>
+  );
+}
+
+function AgentRoute() {
+  return (
+    <Suspense fallback={<Skeleton className="h-64 w-full" />}>
+      <LazyAgentPage />
     </Suspense>
   );
 }
@@ -33,6 +44,7 @@ export default function App() {
             <Route element={<Layout />}>
               <Route index element={<HomePage />} />
               <Route path="chat" element={<ChatRoute />} />
+              <Route path="agent" element={<AgentRoute />} />
               <Route path="documents" element={<DocumentsPage />} />
               <Route path="*" element={<NotFoundPage />} />
             </Route>

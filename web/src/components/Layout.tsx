@@ -34,6 +34,14 @@ export function Layout() {
             Chat
           </NavLink>
           <NavLink
+            to="/agent"
+            className={({ isActive }) =>
+              isActive ? "text-primary font-medium" : "text-text hover:text-primary"
+            }
+          >
+            Agent
+          </NavLink>
+          <NavLink
             to="/documents"
             className={({ isActive }) =>
               isActive ? "text-primary font-medium" : "text-text hover:text-primary"

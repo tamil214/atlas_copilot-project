@@ -181,6 +181,134 @@ export async function streamAsk(question: string, options: StreamAskOptions): Pr
   }
 }
 
+/** A single ReAct step in the agent's decision log (Day 14). */
+export interface AgentStep {
+  step: number;
+  thought: string;
+  action: string;
+  action_input: string;
+  observation: string;
+  error: string | null;
+}
+
+/** Final payload of ``/agent/stream`` — mirrors the ``/agent`` response. */
+export interface AgentDone {
+  answer: string;
+  steps: AgentStep[];
+  terminated_reason: string;
+  llm_calls: number;
+  total_cost_usd: number;
+}
+
+/** Events emitted by the backend's SSE ``/agent/stream`` endpoint (Day 14). */
+export type AgentStreamEvent =
+  | { type: "status"; stage: string }
+  | { type: "step"; step: AgentStep }
+  | { type: "done"; result: AgentDone }
+  | { type: "error"; kind: string; message: string };
+
+export interface StreamAgentOptions {
+  signal?: AbortSignal;
+  maxSteps?: number;
+  onEvent: (event: AgentStreamEvent) => void;
+}
+
+function parseAgentSseFrame(frame: string): AgentStreamEvent | null {
+  let event = "message";
+  let data = "";
+  for (const line of frame.split("\n")) {
+    if (line.startsWith("event:")) {
+      event = line.slice("event:".length).trim();
+    } else if (line.startsWith("data:")) {
+      data += line.slice("data:".length).trim();
+    }
+  }
+  if (!data) {
+    return null;
+  }
+  try {
+    const payload = JSON.parse(data) as Record<string, unknown>;
+    switch (event) {
+      case "status":
+        return { type: "status", stage: String(payload.stage ?? "") };
+      case "step":
+        return { type: "step", step: payload as unknown as AgentStep };
+      case "done":
+        return { type: "done", result: payload as unknown as AgentDone };
+      case "error":
+        return {
+          type: "error",
+          kind: String(payload.kind ?? "unknown"),
+          message: String(payload.message ?? "Stream failed"),
+        };
+      default:
+        return null;
+    }
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * POST a question to ``/agent/stream`` and dispatch SSE events as they arrive.
+ * Throws {@link ApiError} for HTTP (4xx/5xx) and network failures.
+ */
+export async function streamAgent(question: string, options: StreamAgentOptions): Promise<void> {
+  const { signal, maxSteps, onEvent } = options;
+  const token = getToken();
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE_URL}/agent/stream`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "text/event-stream",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify({ question, max_steps: maxSteps ?? 6 }),
+      signal,
+    });
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "AbortError") {
+      throw error;
+    }
+    throw new ApiError("network", "Network error — is the API running?");
+  }
+
+  if (!response.ok) {
+    throw new ApiError(
+      "http",
+      `Agent request failed with status ${response.status}`,
+      response.status,
+    );
+  }
+  if (!response.body) {
+    throw new ApiError("network", "Streaming response has no body");
+  }
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) {
+      break;
+    }
+    buffer += decoder.decode(value, { stream: true });
+    let boundary = buffer.indexOf("\n\n");
+    while (boundary >= 0) {
+      const frame = buffer.slice(0, boundary);
+      buffer = buffer.slice(boundary + 2);
+      const event = parseAgentSseFrame(frame);
+      if (event) {
+        onEvent(event);
+      }
+      boundary = buffer.indexOf("\n\n");
+    }
+  }
+}
+
 /**
  * POST a chat message to ``/chat/stream`` and dispatch SSE events as they
  * arrive. Throws {@link ApiError} for HTTP (4xx/5xx) and network failures;

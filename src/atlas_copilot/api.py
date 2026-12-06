@@ -26,6 +26,8 @@ from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from atlas_copilot.agent import AgentTools, ReActAgent
+from atlas_copilot.agent.models import AgentResult
 from atlas_copilot.errors import LLMCostCapExceededError, LLMError, LLMTimeoutError
 from atlas_copilot.ingest import Settings, run_pipeline
 from atlas_copilot.llm import (
@@ -60,6 +62,7 @@ class _State:
         self.rag_pipeline = LCELRAGPipeline(
             self.vector_store, self.llm_client, self.settings, memory=self.memory
         )
+        self.agent_tools = AgentTools(self.vector_store, self.corpus)
 
     def _configure_llm(self) -> None:
         if self.settings.llm_provider == "disabled":
@@ -164,6 +167,30 @@ class AskRequest(BaseModel):
     session_id: str | None = Field(default=None, max_length=64)
 
 
+class AgentRequest(BaseModel):
+    """A question for the bounded ReAct agent."""
+
+    question: str = Field(min_length=1, max_length=2000)
+    max_steps: int = Field(default=6, ge=1, le=20)
+
+
+class AgentStepOut(BaseModel):
+    step: int
+    thought: str
+    action: str
+    action_input: str
+    observation: str
+    error: str | None = None
+
+
+class AgentResponse(BaseModel):
+    answer: str
+    steps: list[AgentStepOut]
+    terminated_reason: str
+    llm_calls: int
+    total_cost_usd: float
+
+
 class CitationOut(BaseModel):
     document_id: str
     document_title: str
@@ -206,6 +233,7 @@ async def ingest(req: IngestRequest) -> IngestResponse:
         )
 
     state.corpus = report.corpus
+    state.agent_tools = AgentTools(state.vector_store, state.corpus)
     # Index the new corpus into the vector store (sync Chroma work → thread).
     await asyncio.to_thread(state.rag_pipeline.index_corpus, state.corpus)
     return IngestResponse(
@@ -359,6 +387,93 @@ async def ask_stream(req: AskRequest, request: Request) -> StreamingResponse:
                     yield _sse("status", {"stage": "stopped"})
                     return
                 yield _sse(str(event["type"]), {k: v for k, v in event.items() if k != "type"})
+        except LLMTimeoutError as exc:
+            yield _sse("error", {"kind": "timeout", "message": str(exc)})
+        except LLMCostCapExceededError as exc:
+            yield _sse("error", {"kind": "cost_cap", "message": str(exc)})
+        except LLMError as exc:
+            yield _sse("error", {"kind": "provider", "message": str(exc)})
+
+    return StreamingResponse(
+        events(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "X-Accel-Buffering": "no",
+            "Connection": "keep-alive",
+        },
+    )
+
+
+def _agent_response(result: AgentResult) -> AgentResponse:
+    return AgentResponse(
+        answer=result.answer,
+        steps=[
+            AgentStepOut(
+                step=s.step,
+                thought=s.thought,
+                action=s.action,
+                action_input=s.action_input,
+                observation=s.observation,
+                error=s.error,
+            )
+            for s in result.steps
+        ],
+        terminated_reason=result.terminated_reason,
+        llm_calls=result.llm_calls,
+        total_cost_usd=round(result.total_cost_usd, 6),
+    )
+
+
+@app.post("/agent", response_model=AgentResponse)
+async def agent(req: AgentRequest) -> AgentResponse:
+    """Run the bounded ReAct agent and return its answer + decision log."""
+    state: _State = app.state.atlas
+    if state.llm_client is None:
+        raise HTTPException(status_code=503, detail="LLM provider is not configured")
+    agent = ReActAgent(
+        state.llm_client,
+        state.agent_tools,
+        state.settings,
+        max_steps=req.max_steps,
+        telemetry=state.telemetry,
+    )
+    try:
+        result = await agent.run(req.question)
+    except LLMTimeoutError as exc:
+        raise HTTPException(status_code=504, detail=str(exc)) from exc
+    except LLMCostCapExceededError as exc:
+        raise HTTPException(status_code=429, detail=str(exc)) from exc
+    except LLMError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    return _agent_response(result)
+
+
+@app.post("/agent/stream")
+async def agent_stream(req: AgentRequest, request: Request) -> StreamingResponse:
+    """Stream the agent's reasoning trace as SSE, then the final answer."""
+    state: _State = app.state.atlas
+    if state.llm_client is None:
+        raise HTTPException(status_code=503, detail="LLM provider is not configured")
+    agent = ReActAgent(
+        state.llm_client,
+        state.agent_tools,
+        state.settings,
+        max_steps=req.max_steps,
+        telemetry=state.telemetry,
+    )
+
+    async def events() -> AsyncIterator[str]:
+        try:
+            async for event in agent.run_stream(req.question):
+                if await request.is_disconnected():
+                    yield _sse("status", {"stage": "stopped"})
+                    return
+                if event["type"] == "step":
+                    yield _sse("step", event["data"])
+                elif event["type"] == "done":
+                    payload = _agent_response(event["result"]).model_dump()
+                    yield _sse("done", payload)
         except LLMTimeoutError as exc:
             yield _sse("error", {"kind": "timeout", "message": str(exc)})
         except LLMCostCapExceededError as exc:
