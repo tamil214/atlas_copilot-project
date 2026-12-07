@@ -11,101 +11,23 @@
 
 ## Status — Days 1–15 COMPLETE (all committed + pushed)
 
-Day
-
-Milestone
-
-Commit
-
-1
-
-uv scaffold, ruff/mypy/pytest gates, `atlas --version` CLI
-
-`78b4f9c`
-
-2
-
-Typed domain models, error hierarchy, 80% coverage gate
-
-`41d7273`
-
-3
-
-Ingestion pipeline: md/csv/rest loaders, retries, quality checks
-
-`53800af`
-
-4
-
-Async FastAPI: `/health`, `/ingest`, `/documents` + Dockerfile
-
-`864306d`
-
-5
-
-Reliable LLM calls: `/summarize`, `/telemetry`, schema validation, retries, cost cap
-
-`baf5715`
-
-6
-
-React web client: Vite + TS, design tokens, 8-component library, 22 tests
-
-`2af53c4`
-
-7
-
-Chat panel: controlled input, optimistic send + rollback, `useChat` hook, 31 web tests
-
-(this commit)
-
-8
-
-Full-stack slice: OpenAPI typed client, TanStack Query, SSE streaming chat w/ stop/retry, 66 py + 43 web tests
-
-`aa9cb9b`
-
-9
-
-Production front end: routing + auth guard + lazy routes, a11y/coverage/bundle gates, single-image compose, 66 py + 53 web tests
-
-`0fbb350`
-
-10
-
-Versioned prompt library + golden-set regression (accuracy/latency/cost), 78 py tests
-
-`f1e0efd`
-
-11
-
-RAG: chunking + embeddings + Chroma, `/ask` with citations, grounded chat UI, 88 py + 57 web tests
-
-`5be04a6`
-
-12
-
-RAG v2: eval harness + hybrid retrieval + reranking + query rewriting + access control, eval report, 96 py tests
-
-`5d392f3`
-
-13
-
-LCEL refactor + conversational memory + `/ask/stream` SSE + LangSmith tracing, eval parity, 106 py + 57 web tests
-
-`2f4c480`
-
-14
-
-Bounded ReAct agent: 3 tools, step budget + cost guard + decision log, `/agent` + live trace UI, 120 py + 60 web tests
-
-`d550b71`
-
-15
-
-LangGraph agent v2: state graph + retry branch + checkpointer + approval interrupt/resume, node-event streaming, 129 py + 64 web tests
-
-(this commit)
+| Day | Milestone | Commit |
+|-----|-----------|--------|
+| 1 | uv scaffold, ruff/mypy/pytest gates, `atlas --version` CLI | `78b4f9c` |
+| 2 | Typed domain models, error hierarchy, 80% coverage gate | `41d7273` |
+| 3 | Ingestion pipeline: md/csv/rest loaders, retries, quality checks | `53800af` |
+| 4 | Async FastAPI: `/health`, `/ingest`, `/documents` + Dockerfile | `864306d` |
+| 5 | Reliable LLM calls: `/summarize`, `/telemetry`, schema validation, retries, cost cap | `baf5715` |
+| 6 | React web client: Vite + TS, design tokens, 8-component library, 22 tests | `2af53c4` |
+| 7 | Chat panel: controlled input, optimistic send + rollback, `useChat` hook, 31 web tests | (see git log) |
+| 8 | Full-stack slice: OpenAPI typed client, TanStack Query, SSE streaming chat w/ stop/retry, 66 py + 43 web tests | `aa9cb9b` |
+| 9 | Production front end: routing + auth guard + lazy routes, a11y/coverage/bundle gates, single-image compose, 66 py + 53 web tests | `0fbb350` |
+| 10 | Versioned prompt library + golden-set regression (accuracy/latency/cost), 78 py tests | `f1e0efd` |
+| 11 | RAG: chunking + embeddings + Chroma, `/ask` with citations, grounded chat UI, 88 py + 57 web tests | `5be04a6` |
+| 12 | RAG v2: eval harness + hybrid retrieval + reranking + query rewriting + access control, eval report, 96 py tests | `5d392f3` |
+| 13 | LCEL refactor + conversational memory + `/ask/stream` SSE + LangSmith tracing, eval parity, 106 py + 57 web tests | `2f4c480` |
+| 14 | Bounded ReAct agent: 3 tools, step budget + cost guard + decision log, `/agent` + live trace UI, 120 py + 60 web tests | `d550b71` |
+| 15 | LangGraph agent v2: state graph + retry branch + checkpointer + approval interrupt/resume, node-event streaming, 129 py + 64 web tests | `616dbfd` |
 
 Latest commit on `main`; working tree clean after each day.
 
