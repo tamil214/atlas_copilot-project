@@ -132,6 +132,7 @@ def _safe_eval(expression: str) -> float:
     tree = ast.parse(expression, mode="eval")
     return float(_eval_node(tree.body))
 
+
 # _eval_node only accepts Constant numbers, whitelisted BinOp/UnaryOp,
 # and caps ** at _MAX_POW — everything else raises ValueError.
 ```
@@ -520,7 +521,9 @@ from atlas_copilot.llm.telemetry import TelemetryStore
 _ACTION_RE = re.compile(r"Action:\s*([A-Za-z_][A-Za-z0-9_]*)", re.IGNORECASE)
 _ACTION_INPUT_RE = re.compile(r"Action Input:\s*(.+)", re.IGNORECASE | re.DOTALL)
 _FINAL_RE = re.compile(r"Final Answer:\s*(.+)", re.IGNORECASE | re.DOTALL)
-_THOUGHT_RE = re.compile(r"Thought:\s*(.+?)(?=\n\s*(?:Action|Final Answer)\s*:|\Z)", re.IGNORECASE | re.DOTALL)
+_THOUGHT_RE = re.compile(
+    r"Thought:\s*(.+?)(?=\n\s*(?:Action|Final Answer)\s*:|\Z)", re.IGNORECASE | re.DOTALL
+)
 
 _SYSTEM = """You are Atlas Agent, a support copilot with tools. Solve the user's \
 question by reasoning step by step.
@@ -1293,8 +1296,8 @@ class TestReActAgent:
         agent, provider = _agent(
             tmp_path,
             [
-                'Thought: I need the VPN renewal info.\n'
-                'Action: knowledge_search\n'
+                "Thought: I need the VPN renewal info.\n"
+                "Action: knowledge_search\n"
                 'Action Input: {"query": "vpn certificate"}',
                 "Thought: I have enough info.\nFinal Answer: Renew the VPN certificate monthly.",
             ],

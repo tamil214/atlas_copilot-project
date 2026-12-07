@@ -22,7 +22,10 @@ Day 13 refactors the pipeline onto LangChain LCEL runnables with
 conversational memory, SSE-streamed answers, and LangSmith tracing;
 Day 14 adds a bounded ReAct agent — a hand-written reason → act → observe
 loop with three tools, a step budget, a cost guard, and a live reasoning
-trace in the React client.
+trace in the React client; Day 15 rebuilds it as a LangGraph state machine
+with explicit state, nodes and conditional edges, a retry branch, a
+checkpointer, and human-approval interrupts that resume from the last
+checkpoint.
 
 ## Prerequisites
 
@@ -229,6 +232,27 @@ framework — so every failure mode is visible and guarded:
 - **UI** — the `/agent` page (`AgentPanel` + `useAgent`) renders the trace
   live with the final answer, termination reason, LLM calls, and cost.
 
+## Agent v2: LangGraph state machine (Day 15)
+
+`src/atlas_copilot/agent/graph.py` rebuilds the agent as an explicit
+LangGraph `StateGraph` — the loop's structure is now visible:
+
+- **State** (`AgentState`) — question, observations, steps, llm_calls,
+  cost_before, pending_action, consecutive_failures, answer,
+  terminated_reason.
+- **Nodes** — `think` (LLM → parse), `act` (tool exec), `retry` (failure
+  branch, terminates after 2 consecutive failures), `confirm` (interrupt
+  for human approval), `finish`.
+- **Edges** — `think → act | confirm | think | finish`,
+  `act → think | retry`, `retry → think | finish`.
+- **Checkpointer** — `MemorySaver` persists state after every node; a
+  `confirm` interrupt pauses the run and `/agent/graph/resume` continues
+  it from the checkpoint with `approve`/`reject`.
+- **API** — `POST /agent/graph` (run → done or interrupted),
+  `POST /agent/graph/resume`, `POST /agent/graph/stream` (SSE node events).
+- **UI** — the `/agent` page has ReAct/LangGraph tabs; `GraphAgentPanel`
+  streams node events and shows Approve/Reject on interrupts.
+
 ## Web client
 
 `web/` is a Vite + React + TypeScript app with Tailwind CSS design tokens
@@ -341,3 +365,4 @@ the coming days. Each module has an obvious home for the code it will hold.
 | 12  | RAG v2: eval harness + hybrid retrieval + reranking + query rewriting + access control, eval report |
 | 13  | LCEL refactor + conversational memory + `/ask/stream` SSE + LangSmith tracing, eval parity |
 | 14  | Bounded ReAct agent: 3 tools, step budget + cost guard + decision log, `/agent` + live trace UI |
+| 15  | LangGraph agent v2: state graph + retry branch + checkpointer + approval interrupt/resume, node-event streaming |

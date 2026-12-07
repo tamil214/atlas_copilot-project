@@ -195,6 +195,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/agent/graph": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Agent Graph
+         * @description Run the LangGraph agent; returns the answer or an approval interrupt.
+         */
+        post: operations["agent_graph_agent_graph_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agent/graph/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Agent Graph Resume
+         * @description Resume an interrupted graph run from its last checkpoint.
+         */
+        post: operations["agent_graph_resume_agent_graph_resume_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agent/graph/stream": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Agent Graph Stream
+         * @description Stream LangGraph node events as SSE, including interrupts.
+         */
+        post: operations["agent_graph_stream_agent_graph_stream_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/telemetry": {
         parameters: {
             query?: never;
@@ -244,6 +304,16 @@ export interface components {
             llm_calls: number;
             /** Total Cost Usd */
             total_cost_usd: number;
+        };
+        /**
+         * AgentResumeRequest
+         * @description Resume an interrupted graph run with an approval decision.
+         */
+        AgentResumeRequest: {
+            /** Thread Id */
+            thread_id: string;
+            /** Decision */
+            decision: string;
         };
         /** AgentStepOut */
         AgentStepOut: {
@@ -310,6 +380,21 @@ export interface components {
             title: string;
             /** Source Uri */
             source_uri: string;
+        };
+        /**
+         * GraphRunResponse
+         * @description Result of a graph run — either finished or paused for approval.
+         */
+        GraphRunResponse: {
+            /** Status */
+            status: string;
+            /** Thread Id */
+            thread_id: string;
+            result?: components["schemas"]["AgentResponse"] | null;
+            /** Interrupt */
+            interrupt?: {
+                [key: string]: unknown;
+            } | null;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -701,6 +786,105 @@ export interface operations {
         };
     };
     agent_stream_agent_stream_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    agent_graph_agent_graph_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GraphRunResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    agent_graph_resume_agent_graph_resume_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentResumeRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GraphRunResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    agent_graph_stream_agent_graph_stream_post: {
         parameters: {
             query?: never;
             header?: never;

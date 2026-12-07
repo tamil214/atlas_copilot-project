@@ -314,6 +314,121 @@
         }
       }
     },
+    "/agent/graph": {
+      "post": {
+        "summary": "Agent Graph",
+        "description": "Run the LangGraph agent; returns the answer or an approval interrupt.",
+        "operationId": "agent_graph_agent_graph_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GraphRunResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/agent/graph/resume": {
+      "post": {
+        "summary": "Agent Graph Resume",
+        "description": "Resume an interrupted graph run from its last checkpoint.",
+        "operationId": "agent_graph_resume_agent_graph_resume_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentResumeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GraphRunResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/agent/graph/stream": {
+      "post": {
+        "summary": "Agent Graph Stream",
+        "description": "Stream LangGraph node events as SSE, including interrupts.",
+        "operationId": "agent_graph_stream_agent_graph_stream_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/telemetry": {
       "get": {
         "summary": "List Telemetry",
@@ -398,6 +513,28 @@
           "total_cost_usd"
         ],
         "title": "AgentResponse"
+      },
+      "AgentResumeRequest": {
+        "properties": {
+          "thread_id": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Thread Id"
+          },
+          "decision": {
+            "type": "string",
+            "pattern": "^(approve|reject)$",
+            "title": "Decision"
+          }
+        },
+        "type": "object",
+        "required": [
+          "thread_id",
+          "decision"
+        ],
+        "title": "AgentResumeRequest",
+        "description": "Resume an interrupted graph run with an approval decision."
       },
       "AgentStepOut": {
         "properties": {
@@ -573,6 +710,47 @@
           "source_uri"
         ],
         "title": "DocumentSummary"
+      },
+      "GraphRunResponse": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "thread_id": {
+            "type": "string",
+            "title": "Thread Id"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AgentResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "interrupt": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Interrupt"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "thread_id"
+        ],
+        "title": "GraphRunResponse",
+        "description": "Result of a graph run \u2014 either finished or paused for approval."
       },
       "HTTPValidationError": {
         "properties": {

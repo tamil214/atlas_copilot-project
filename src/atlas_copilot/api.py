@@ -15,19 +15,24 @@ cannot overwhelm the rate-limited upstream REST source.
 
 import asyncio
 import json
+import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import Any
 
 import httpx
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
+from langgraph.checkpoint.memory import MemorySaver
+from langgraph.types import Command
 from pydantic import BaseModel, Field
 
 from atlas_copilot.agent import AgentTools, ReActAgent
-from atlas_copilot.agent.models import AgentResult
+from atlas_copilot.agent.graph import build_agent_graph, stream_graph_events
+from atlas_copilot.agent.models import AgentResult, AgentStep
 from atlas_copilot.errors import LLMCostCapExceededError, LLMError, LLMTimeoutError
 from atlas_copilot.ingest import Settings, run_pipeline
 from atlas_copilot.llm import (
@@ -63,6 +68,7 @@ class _State:
             self.vector_store, self.llm_client, self.settings, memory=self.memory
         )
         self.agent_tools = AgentTools(self.vector_store, self.corpus)
+        self.agent_checkpointer = MemorySaver()
 
     def _configure_llm(self) -> None:
         if self.settings.llm_provider == "disabled":
@@ -474,6 +480,171 @@ async def agent_stream(req: AgentRequest, request: Request) -> StreamingResponse
                 elif event["type"] == "done":
                     payload = _agent_response(event["result"]).model_dump()
                     yield _sse("done", payload)
+        except LLMTimeoutError as exc:
+            yield _sse("error", {"kind": "timeout", "message": str(exc)})
+        except LLMCostCapExceededError as exc:
+            yield _sse("error", {"kind": "cost_cap", "message": str(exc)})
+        except LLMError as exc:
+            yield _sse("error", {"kind": "provider", "message": str(exc)})
+
+    return StreamingResponse(
+        events(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "X-Accel-Buffering": "no",
+            "Connection": "keep-alive",
+        },
+    )
+
+
+class AgentResumeRequest(BaseModel):
+    """Resume an interrupted graph run with an approval decision."""
+
+    thread_id: str = Field(min_length=1, max_length=200)
+    decision: str = Field(pattern="^(approve|reject)$")
+
+
+class GraphRunResponse(BaseModel):
+    """Result of a graph run — either finished or paused for approval."""
+
+    status: str  # "done" | "interrupted"
+    thread_id: str
+    result: AgentResponse | None = None
+    interrupt: dict[str, Any] | None = None
+
+
+@app.post("/agent/graph", response_model=GraphRunResponse)
+async def agent_graph(req: AgentRequest) -> GraphRunResponse:
+    """Run the LangGraph agent; returns the answer or an approval interrupt."""
+    state: _State = app.state.atlas
+    if state.llm_client is None:
+        raise HTTPException(status_code=503, detail="LLM provider is not configured")
+    thread_id = uuid.uuid4().hex
+    graph = build_agent_graph(
+        state.llm_client,
+        state.agent_tools,
+        state.settings,
+        max_steps=req.max_steps,
+        telemetry=state.telemetry,
+        checkpointer=state.agent_checkpointer,
+    )
+    config = {"configurable": {"thread_id": thread_id}}
+    initial: dict[str, Any] = {
+        "question": req.question,
+        "observations": [],
+        "steps": [],
+        "llm_calls": 0,
+        "cost_before": sum(r.cost_usd for r in state.telemetry.records),
+        "pending_action": None,
+        "consecutive_failures": 0,
+        "answer": None,
+        "terminated_reason": None,
+        "thread_id": thread_id,
+    }
+    try:
+        final = await graph.ainvoke(initial, config)
+    except LLMTimeoutError as exc:
+        raise HTTPException(status_code=504, detail=str(exc)) from exc
+    except LLMCostCapExceededError as exc:
+        raise HTTPException(status_code=429, detail=str(exc)) from exc
+    except LLMError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    interrupts = final.get("__interrupt__") or []
+    if interrupts:
+        payload = getattr(interrupts[0], "value", interrupts[0])
+        return GraphRunResponse(
+            status="interrupted",
+            thread_id=thread_id,
+            interrupt=payload if isinstance(payload, dict) else {"value": payload},
+        )
+    result = AgentResult(
+        answer=final.get("answer") or "",
+        steps=[AgentStep(**s) for s in final.get("steps") or []],
+        terminated_reason=final.get("terminated_reason") or "final_answer",
+        llm_calls=final.get("llm_calls", 0),
+        total_cost_usd=sum(r.cost_usd for r in state.telemetry.records) - initial["cost_before"],
+    )
+    return GraphRunResponse(status="done", thread_id=thread_id, result=_agent_response(result))
+
+
+@app.post("/agent/graph/resume", response_model=GraphRunResponse)
+async def agent_graph_resume(req: AgentResumeRequest) -> GraphRunResponse:
+    """Resume an interrupted graph run from its last checkpoint."""
+    state: _State = app.state.atlas
+    if state.llm_client is None:
+        raise HTTPException(status_code=503, detail="LLM provider is not configured")
+    graph = build_agent_graph(
+        state.llm_client,
+        state.agent_tools,
+        state.settings,
+        telemetry=state.telemetry,
+        checkpointer=state.agent_checkpointer,
+    )
+    config = {"configurable": {"thread_id": req.thread_id}}
+    try:
+        final = await graph.ainvoke(Command(resume=req.decision), config)
+    except LLMTimeoutError as exc:
+        raise HTTPException(status_code=504, detail=str(exc)) from exc
+    except LLMCostCapExceededError as exc:
+        raise HTTPException(status_code=429, detail=str(exc)) from exc
+    except LLMError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    interrupts = final.get("__interrupt__") or []
+    if interrupts:
+        payload = getattr(interrupts[0], "value", interrupts[0])
+        return GraphRunResponse(
+            status="interrupted",
+            thread_id=req.thread_id,
+            interrupt=payload if isinstance(payload, dict) else {"value": payload},
+        )
+    result = AgentResult(
+        answer=final.get("answer") or "",
+        steps=[AgentStep(**s) for s in final.get("steps") or []],
+        terminated_reason=final.get("terminated_reason") or "final_answer",
+        llm_calls=final.get("llm_calls", 0),
+        total_cost_usd=0.0,
+    )
+    return GraphRunResponse(status="done", thread_id=req.thread_id, result=_agent_response(result))
+
+
+@app.post("/agent/graph/stream")
+async def agent_graph_stream(req: AgentRequest, request: Request) -> StreamingResponse:
+    """Stream LangGraph node events as SSE, including interrupts."""
+    state: _State = app.state.atlas
+    if state.llm_client is None:
+        raise HTTPException(status_code=503, detail="LLM provider is not configured")
+    thread_id = uuid.uuid4().hex
+    graph = build_agent_graph(
+        state.llm_client,
+        state.agent_tools,
+        state.settings,
+        max_steps=req.max_steps,
+        telemetry=state.telemetry,
+        checkpointer=state.agent_checkpointer,
+    )
+
+    async def events() -> AsyncIterator[str]:
+        try:
+            async for event in stream_graph_events(
+                graph,
+                req.question,
+                thread_id=thread_id,
+                max_steps=req.max_steps,
+                telemetry=state.telemetry,
+            ):
+                if await request.is_disconnected():
+                    yield _sse("status", {"stage": "stopped"})
+                    return
+                if event["type"] == "node":
+                    yield _sse("node", {"node": event["node"], "data": event["data"]})
+                elif event["type"] == "interrupt":
+                    yield _sse(
+                        "interrupt",
+                        {"thread_id": event["thread_id"], "payload": event["payload"]},
+                    )
+                elif event["type"] == "done":
+                    yield _sse("done", event["result"])
         except LLMTimeoutError as exc:
             yield _sse("error", {"kind": "timeout", "message": str(exc)})
         except LLMCostCapExceededError as exc:

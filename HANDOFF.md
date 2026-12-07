@@ -9,7 +9,7 @@
 -   **Program**: Python to Agentic AI — Evolving Project, day-by-day handbook in `docs/` (gitignored, docx files).
 -   **Learning guides**: `learning-guides/day-XX-*.md` — committed, updated every day to match implementation, each ends with a full source listing (§16).
 
-## Status — Days 1–14 COMPLETE (all committed + pushed)
+## Status — Days 1–15 COMPLETE (all committed + pushed)
 
 Day
 
@@ -99,6 +99,12 @@ LCEL refactor + conversational memory + `/ask/stream` SSE + LangSmith tracing, e
 
 Bounded ReAct agent: 3 tools, step budget + cost guard + decision log, `/agent` + live trace UI, 120 py + 60 web tests
 
+`d550b71`
+
+15
+
+LangGraph agent v2: state graph + retry branch + checkpointer + approval interrupt/resume, node-event streaming, 129 py + 64 web tests
+
 (this commit)
 
 Latest commit on `main`; working tree clean after each day.
@@ -109,8 +115,8 @@ Latest commit on `main`; working tree clean after each day.
 2.  Implement the day per the handbook.
 3.  Update `README.md` + the day's learning guide to match the code (add §16 source listing).
 4.  Run gates:
-    -   Python (repo root): `uv run ruff check . && uv run ruff format --check . && uv run mypy && uv run pytest` (120 tests, ≥80% coverage)
-    -   Web (`web/`): `npm.cmd run check` (lint + 60 tests + build + bundle budget) and `npm.cmd run test:coverage` (v8 thresholds). Use `npm.cmd`, not `npm` (ps1 blocked).
+    -   Python (repo root): `uv run ruff check . && uv run ruff format --check . && uv run mypy && uv run pytest` (129 tests, ≥80% coverage)
+    -   Web (`web/`): `npm.cmd run check` (lint + 64 tests + build + bundle budget) and `npm.cmd run test:coverage` (v8 thresholds). Use `npm.cmd`, not `npm` (ps1 blocked).
 5.  Create assignment zip at `D:Agentic AI Learningsatlas_copilotAtlas_Copilot_DayNN.zip` — same layout as Days 1–6: project files + `web/` (exclude `node_modules/`, `dist/`, `.env`, `docs/`, `learning-guides/`).
 6.  `git add` only implementation files + README + that day's guide → commit → `git push`.
 
@@ -131,9 +137,10 @@ Latest commit on `main`; working tree clean after each day.
 -   **Day 12 RAG v2**: `rag/eval.py` harness + `eval/rag_eval.json`/`corpus.json`/`report.json`; `rag/retrieval.py` (rewrite/hybrid/rerank) + `rag/pipeline_v2.py`; `scripts/rag_eval.py` prints v1-vs-v2 lift. Access control: `ask(..., allowed_document_ids=...)` filters vector + keyword retrieval. `keyword_score` ignores stopwords.
 -   **Day 13 LCEL**: `rag/lcel.py` `LCELRAGPipeline` (retriever | RunnableParallel(answer, meta) | finalize); `llm/chat_model.py` `AtlasChatModel` adapts `LLMClient` as `BaseChatModel` (langchain-core 1.x: `_identifying_params` is a property, `_astream` yields `AIMessageChunk`); `memory.py` `ConversationMemory` (bounded per-session, only with `session_id`); `POST /ask/stream` SSE + `streamAsk`/`useAsk` streaming. LangSmith: set `LANGCHAIN_TRACING_V2=true` + `LANGCHAIN_API_KEY` + `LANGCHAIN_PROJECT`. Parity: `tests/test_lcel.py::TestEvalParity`. Web `vitest.config.ts` has `testTimeout: 20000` (slow jsdom on this machine).
 -   **Day 14 agent**: `agent/` package — `react.py` `ReActAgent` (Thought/Action/Final Answer parsing, `max_steps` + `max_cost_usd` guard, termination reasons `final_answer`/`max_steps`/`cost_cap`/`llm_error`), `tools.py` `AgentTools` (knowledge_search/ticket_lookup/calculator; calculator is AST-whitelisted, no eval), `models.py` `AgentStep`/`AgentResult`. `POST /agent` + `POST /agent/stream` (SSE `step`/`done`); `AgentTools` rebuilt on `/ingest`. Web: `useAgent` + `AgentPanel` + lazy `/agent` route. `write_to_file` sometimes leaves 0-byte files — verify with `Get-Item` after writing.
+-   **Day 15 LangGraph**: `agent/graph.py` `build_agent_graph` — `StateGraph(AgentState)` with nodes think/act/retry/confirm/finish; conditional edges; `MemorySaver` checkpointer; `confirm` node uses `interrupt()` for approval, resumed via `Command(resume=...)`. Gotcha: **declare every state key in the TypedDict** — undeclared keys (e.g. `_tool_ok`) are silently dropped and routing breaks. `astream(stream_mode="updates")` is async; `__interrupt__` chunks carry interrupts. Endpoints: `/agent/graph`, `/agent/graph/resume`, `/agent/graph/stream` (SSE node/interrupt/done). Web: `useGraphAgent` + `GraphAgentPanel` + AgentPage tabs.
 -   **PowerShell file edits**: `Set-Content` without `-Encoding utf8` corrupts non-ASCII (em-dashes, ≥) — prefer the edit tools or specify UTF-8.
 
 ## Next up
 
--   **Day 15**: per the Day 14 handbook's closing direction — likely multi-agent orchestration, agent evaluation, or the next module topic; handbook docx will be in `docs/`.
--   Day 14 guide exercises (optional): add a tool, tune budgets, cost-guard mid-run, retry on tool error, parallel tools, trace replay.
+-   **Day 16**: per the Day 15 handbook's closing direction — likely multi-agent orchestration, agent evaluation, or the next module topic; handbook docx will be in `docs/`.
+-   Day 15 guide exercises (optional): add a reflect node, SqliteSaver checkpoints, retry backoff, token-level streaming, reject-loop cap, planner/executor split.
